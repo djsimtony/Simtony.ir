@@ -5,12 +5,12 @@ import type { AudioMetrics } from '../../types/mix';
 
 interface ReactiveParticlesProps {
   isPlaying: boolean;
+  isReactiveEnabled: boolean;
   metricsRef: React.MutableRefObject<AudioMetrics>;
 }
 
 const PARTICLE_COUNT = 128;
 
-// Deterministic PRNG so particles distribute evenly across builds without jitter
 function mulberry32(seed: number) {
   let a = seed;
   return function () {
@@ -24,6 +24,7 @@ function mulberry32(seed: number) {
 
 export const ReactiveParticles: React.FC<ReactiveParticlesProps> = ({
   isPlaying,
+  isReactiveEnabled,
   metricsRef
 }) => {
   const { gl } = useThree();
@@ -46,7 +47,6 @@ export const ReactiveParticles: React.FC<ReactiveParticlesProps> = ({
       const x = (rand() - 0.5) * 13.4;
       const y = (rand() - 0.5) * 7.6;
 
-      // Keep the screen corridor in front of the phone uncluttered; allow fuller Z depth around perimeter
       const inCenterCorridor = Math.abs(x) < 2.85 && Math.abs(y) < 1.55;
       const z = inCenterCorridor
         ? -1.65 - rand() * 2.2
@@ -56,7 +56,6 @@ export const ReactiveParticles: React.FC<ReactiveParticlesProps> = ({
       positions[i * 3 + 1] = y;
       positions[i * 3 + 2] = z;
 
-      // Fine, subtle dust-of-light scale (small, unobtrusive motes)
       sizes[i] = 0.42 + Math.pow(rand(), 1.6) * 0.72;
       phases[i] = rand() * Math.PI * 2;
       speeds[i] = 0.35 + rand() * 0.85;
@@ -107,21 +106,18 @@ export const ReactiveParticles: React.FC<ReactiveParticlesProps> = ({
         void main() {
           vHue = aHue;
 
-          // Delicate, unhurried harmonic drift across space
           float t = uTime * (0.14 + aSpeed * 0.16);
           vec3 pos = position;
           pos.x += sin(t + aPhase) * 0.24 + cos(t * 0.45 + aPhase * 1.7) * 0.1;
           pos.y += cos(t * 0.82 + aPhase * 1.3) * 0.18 + sin(t * 0.38 + aPhase) * 0.08;
           pos.z += sin(t * 0.56 + aPhase * 0.9) * 0.14;
 
-          // Frequency-band energy mapped smoothly to each particle's band sensitivity
           float bandVal = mix(
             uBass,
             mix(uMid, uTreble, smoothstep(0.32, 0.88, aBand)),
             smoothstep(0.0, 0.62, aBand)
           );
 
-          // Harmonic crystalline glint wave synced to music playback
           float twinkle = pow(
             max(0.0, sin(uTime * (1.9 + aSpeed * 2.4) + aPhase * 3.1)),
             8.0
@@ -152,24 +148,24 @@ export const ReactiveParticles: React.FC<ReactiveParticlesProps> = ({
           float d = length(uv);
           if (d > 0.5) discard;
 
-          // Soft atmospheric halo + crisp starlight center core
           float halo = exp(-d * d * 15.0);
           float core = exp(-d * d * 72.0);
 
-          vec3 violet = vec3(0.659, 0.333, 0.969);   // #a855f7
-          vec3 skyCyan = vec3(0.220, 0.741, 0.973);  // #38bdf8
-          vec3 lavender = vec3(0.769, 0.710, 0.992); // #c4b5fd
+          // Pink + Bright Sky Blue + Soft Rose (no purple, no green)
+          vec3 hotPink = vec3(0.925, 0.282, 0.600);   // #ec4899
+          vec3 skyBlue = vec3(0.220, 0.741, 0.973);   // #38bdf8
+          vec3 iceBlue = vec3(0.490, 0.827, 0.988);   // #7dd3fc
+          vec3 softPink = vec3(0.957, 0.447, 0.714);  // #f472b6
 
-          vec3 baseCol = mix(violet, skyCyan, smoothstep(0.15, 0.85, vHue));
-          baseCol = mix(baseCol, lavender, 0.25);
+          vec3 baseCol = mix(hotPink, skyBlue, smoothstep(0.15, 0.85, vHue));
+          baseCol = mix(baseCol, mix(softPink, iceBlue, vHue), 0.32);
 
-          // Crystalline white-cyan shimmer highlight when music triggers shine
-          vec3 shineTint = mix(baseCol, vec3(0.95, 0.97, 1.0), clamp(vShine * 0.85, 0.0, 0.92));
+          vec3 shineTint = mix(baseCol, vec3(1.0, 0.98, 1.0), clamp(vShine * 0.85, 0.0, 0.92));
 
           float intensity = halo * (0.48 + vShine * 0.45) + core * (0.52 + vShine * 1.35);
           float alpha = clamp(intensity * vAlpha, 0.0, 0.92);
 
-          gl_FragColor = vec4(shineTint * (0.9 + vShine * 0.55), alpha);
+          gl_FragColor = vec4(shineTint * (0.92 + vShine * 0.55), alpha);
         }
       `
     });
@@ -187,24 +183,25 @@ export const ReactiveParticles: React.FC<ReactiveParticlesProps> = ({
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.2);
     const { bass, mid, treble, energy } = metricsRef.current;
+    const active = isPlaying && isReactiveEnabled;
 
     playMixRef.current = THREE.MathUtils.damp(
       playMixRef.current,
-      isPlaying ? 1 : 0,
+      active ? 1 : 0,
       3.5,
       dt
     );
-    smoothBassRef.current = THREE.MathUtils.damp(smoothBassRef.current, bass, 9, dt);
-    smoothMidRef.current = THREE.MathUtils.damp(smoothMidRef.current, mid, 9, dt);
+    smoothBassRef.current = THREE.MathUtils.damp(smoothBassRef.current, active ? bass : 0, 9, dt);
+    smoothMidRef.current = THREE.MathUtils.damp(smoothMidRef.current, active ? mid : 0, 9, dt);
     smoothTrebleRef.current = THREE.MathUtils.damp(
       smoothTrebleRef.current,
-      treble,
+      active ? treble : 0,
       11,
       dt
     );
     smoothEnergyRef.current = THREE.MathUtils.damp(
       smoothEnergyRef.current,
-      energy,
+      active ? energy : 0,
       8,
       dt
     );

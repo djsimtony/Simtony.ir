@@ -9,6 +9,7 @@ import type { AudioMetrics } from '../../types/mix';
 
 interface PhoneSceneProps {
   isPlaying: boolean;
+  isReactiveEnabled: boolean;
   isPortrait: boolean;
   metricsRef: React.MutableRefObject<AudioMetrics>;
   children: React.ReactNode;
@@ -22,7 +23,7 @@ const StudioEnvironment: React.FC = () => {
     const roomEnv = new RoomEnvironment();
     const renderTarget = pmremGenerator.fromScene(roomEnv, 0.04);
     scene.environment = renderTarget.texture;
-    scene.environmentIntensity = 0.56;
+    scene.environmentIntensity = 0.58;
 
     return () => {
       scene.environment = null;
@@ -45,8 +46,6 @@ const ResponsiveCamera: React.FC<{ isPortrait: boolean }> = ({ isPortrait }) => 
   useLayoutEffect(() => {
     const aspect = size.width / Math.max(1, size.height);
 
-    // Frame either Vertical Portrait phone (on mobile) or Horizontal Landscape phone (on desktop)
-    // closely at rest with clean margins for top header & bottom social dock.
     const distForWidth = isPortrait
       ? 1.48 / (TAN_HALF_FOV * aspect)
       : 2.95 / (TAN_HALF_FOV * aspect);
@@ -70,7 +69,7 @@ const CAMERA_CONFIG = {
   far: 45
 };
 
-const HEMI_ARGS: [string, string, number] = ['#ddd6fe', '#1d4ed8', 0.72];
+const HEMI_ARGS: [string, string, number] = ['#fbcfe8', '#38bdf8', 0.78];
 
 const SCREEN_BASE_STYLE: React.CSSProperties = {
   position: 'absolute',
@@ -82,6 +81,7 @@ const SCREEN_BASE_STYLE: React.CSSProperties = {
 
 export const PhoneScene: React.FC<PhoneSceneProps> = ({
   isPlaying,
+  isReactiveEnabled,
   isPortrait,
   metricsRef,
   children
@@ -104,7 +104,7 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
       alpha: true,
       powerPreference: 'high-performance' as const,
       toneMapping: THREE.ACESFilmicToneMapping,
-      toneMappingExposure: 1.12
+      toneMappingExposure: 1.14
     }),
     [isSoftwareGl]
   );
@@ -118,7 +118,7 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
     return (
       <div className="relative z-10 flex h-full w-full items-center justify-center px-4 py-16">
         <div
-          className={`relative overflow-hidden border-4 border-[#2c1e3d] bg-[#04020b] shadow-[0_24px_80px_rgba(168,85,247,0.35)] ${
+          className={`relative overflow-hidden border-4 border-[#3b152a] bg-[#100614] shadow-[0_24px_80px_rgba(236,72,153,0.35)] ${
             isPortrait
               ? 'h-[72vh] max-h-[900px] w-full max-w-[416px] rounded-[44px]'
               : 'h-[416px] w-full max-w-[900px] rounded-[44px]'
@@ -150,17 +150,22 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
         <ResponsiveCamera isPortrait={isPortrait} />
         <StudioEnvironment />
 
-        {/* Three-Point Studio Lighting tuned for Matte Deep Purple Titanium & Sapphire Optics */}
+        {/* Three-Point Studio Lighting tuned for Matte Pink Titanium & Bright Sky Blue Accents */}
         <hemisphereLight args={HEMI_ARGS} />
-        <directionalLight position={[4.8, 5.2, 5.4]} intensity={1.12} color="#f5f3ff" />
-        <directionalLight position={[-5.2, -2.8, 3.2]} intensity={0.72} color="#38bdf8" />
-        <directionalLight position={[0, 3.6, -4.0]} intensity={0.45} color="#a855f7" />
+        <directionalLight position={[4.8, 5.2, 5.4]} intensity={1.15} color="#fff1f2" />
+        <directionalLight position={[-5.2, -2.8, 3.2]} intensity={0.78} color="#7dd3fc" />
+        <directionalLight position={[0, 3.6, -4.0]} intensity={0.5} color="#ec4899" />
 
         {/* Subtle Floating & Music-Reactive Shimmering Particle Field */}
-        <ReactiveParticles isPlaying={isPlaying} metricsRef={metricsRef} />
+        <ReactiveParticles
+          isPlaying={isPlaying}
+          isReactiveEnabled={isReactiveEnabled}
+          metricsRef={metricsRef}
+        />
 
         <RedIphone18ProMax
           isPlaying={isPlaying}
+          isReactiveEnabled={isReactiveEnabled}
           isPortrait={isPortrait}
           metricsRef={metricsRef}
           screenElRef={screenElRef}
@@ -172,22 +177,22 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
         <div
           ref={screenElRef}
           style={SCREEN_BASE_STYLE}
-          className={`pointer-events-auto overflow-hidden border border-white/10 bg-[#0b061d] text-white shadow-[inset_0_0_24px_rgba(0,0,0,0.85)] select-none touch-manipulation ${
+          className={`pointer-events-auto overflow-hidden border border-white/15 bg-[#100614] text-white shadow-[inset_0_0_24px_rgba(0,0,0,0.85)] select-none touch-manipulation ${
             isPortrait
               ? 'h-[900px] w-[416px] rounded-[44px]'
               : 'h-[416px] w-[900px] rounded-[44px]'
           }`}
         >
-          {/* Dynamic Island Pill (Top Center in Portrait, Left Edge in Landscape) */}
+          {/* Dynamic Island Pill */}
           {isPortrait ? (
             <div className="pointer-events-none absolute left-1/2 top-3 z-50 flex h-6 w-24 -translate-x-1/2 flex-row items-center justify-between rounded-full border border-white/15 bg-[#04040a] px-3 shadow-[0_2px_14px_rgba(0,0,0,0.95)]">
-              <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-br from-[#38bdf8]/45 via-[#1d4ed8]/60 to-[#05050c] ring-1 ring-white/20" />
-              <span className="h-1.5 w-1.5 rounded-full bg-[#38bdf8]/35" />
+              <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-br from-[#7dd3fc]/60 via-[#38bdf8]/70 to-[#05050c] ring-1 ring-white/25" />
+              <span className="h-1.5 w-1.5 rounded-full bg-[#f472b6]/50" />
             </div>
           ) : (
             <div className="pointer-events-none absolute left-3 top-1/2 z-50 flex h-24 w-6 -translate-y-1/2 flex-col items-center justify-between rounded-full border border-white/15 bg-[#04040a] py-2.5 shadow-[0_2px_14px_rgba(0,0,0,0.95)]">
-              <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-br from-[#38bdf8]/45 via-[#1d4ed8]/60 to-[#05050c] ring-1 ring-white/20" />
-              <span className="h-1.5 w-1.5 rounded-full bg-[#38bdf8]/35" />
+              <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-br from-[#7dd3fc]/60 via-[#38bdf8]/70 to-[#05050c] ring-1 ring-white/25" />
+              <span className="h-1.5 w-1.5 rounded-full bg-[#f472b6]/50" />
             </div>
           )}
 
@@ -196,7 +201,7 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
             className="pointer-events-none absolute inset-0 z-40 rounded-[44px]"
             style={{
               background:
-                'linear-gradient(128deg, rgba(255,255,255,0.08) 0%, transparent 28%, transparent 74%, rgba(56,189,248,0.05) 100%)'
+                'linear-gradient(128deg, rgba(255,255,255,0.08) 0%, transparent 28%, transparent 74%, rgba(125,211,252,0.06) 100%)'
             }}
           />
 

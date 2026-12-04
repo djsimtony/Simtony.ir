@@ -5,6 +5,7 @@ import type { AudioMetrics } from '../../types/mix';
 
 interface RedIphone18ProMaxProps {
   isPlaying: boolean;
+  isReactiveEnabled: boolean;
   isPortrait: boolean;
   metricsRef: React.MutableRefObject<AudioMetrics>;
   screenElRef: React.RefObject<HTMLDivElement | null>;
@@ -15,6 +16,27 @@ const PORTRAIT_CSS_W = 416;
 const PORTRAIT_CSS_H = 900;
 const LANDSCAPE_CSS_W = 900;
 const LANDSCAPE_CSS_H = 416;
+
+// Curated vivid light colors around the phone during playback (strictly NO green)
+const RIM_COLOR_STOPS = [
+  new THREE.Color('#ff2e93'), // Vivid Pink
+  new THREE.Color('#38bdf8'), // Bright Sky Blue
+  new THREE.Color('#f43f5e'), // Rose Crimson
+  new THREE.Color('#60a5fa'), // Light Azure Blue
+  new THREE.Color('#f59e0b'), // Warm Amber Gold
+  new THREE.Color('#f472b6'), // Radiant Pink
+  new THREE.Color('#7dd3fc')  // Ice Blue
+];
+
+function sampleNonGreenRimColor(phase: number, out: THREE.Color): THREE.Color {
+  const n = RIM_COLOR_STOPS.length;
+  const wrapped = ((phase % 1) + 1) % 1;
+  const scaled = wrapped * n;
+  const i0 = Math.floor(scaled) % n;
+  const i1 = (i0 + 1) % n;
+  const frac = scaled - Math.floor(scaled);
+  return out.copy(RIM_COLOR_STOPS[i0]).lerp(RIM_COLOR_STOPS[i1], frac);
+}
 
 function createRoundedRectShape(width: number, height: number, radius: number) {
   const shape = new THREE.Shape();
@@ -76,11 +98,6 @@ function createBrushedTitaniumRoughnessMap(): THREE.DataTexture {
   return tex;
 }
 
-/**
- * Computes an exact GPU-accelerated CSS matrix3d homography mapping the DOM rectangle
- * (0,0)-(cssW,cssH) onto the 4 projected viewport pixel corners of the 3D OLED screen.
- * Eliminates all Drei <Html transform> mobile WebKit perspective/scale drift bugs.
- */
 function buildScreenHomographyMatrix3d(
   cssW: number,
   cssH: number,
@@ -128,13 +145,16 @@ const SPEAKER_DOTS = [-0.62, -0.54, -0.46, -0.38, 0.38, 0.46, 0.54, 0.62];
 
 export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
   isPlaying,
+  isReactiveEnabled,
   isPortrait,
   metricsRef,
   screenElRef
 }) => {
   const phoneGroupRef = useRef<THREE.Group>(null);
-  const backRimLightRef = useRef<THREE.PointLight>(null);
-  const backCyanLightRef = useRef<THREE.PointLight>(null);
+  const rimLightLeftRef = useRef<THREE.PointLight>(null);
+  const rimLightRightRef = useRef<THREE.PointLight>(null);
+  const rimLightTopRef = useRef<THREE.PointLight>(null);
+  const rimLightBottomRef = useRef<THREE.PointLight>(null);
   const mountTimeRef = useRef<number | null>(null);
   const projectedOnceRef = useRef(false);
 
@@ -142,6 +162,7 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
   const cornerTR = useMemo(() => new THREE.Vector3(), []);
   const cornerBR = useMemo(() => new THREE.Vector3(), []);
   const cornerBL = useMemo(() => new THREE.Vector3(), []);
+  const tempColor = useMemo(() => new THREE.Color(), []);
 
   useEffect(() => {
     if (!projectedOnceRef.current && screenElRef.current) {
@@ -202,7 +223,6 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
     }
     const elapsedSec = (performance.now() - mountTimeRef.current) * 0.001;
 
-    // Smooth cubic ease-out entrance choreography settling cleanly into portrait (mobile) or landscape (desktop)
     const rawT = Math.min(1, elapsedSec / 1.85);
     const ease = 1 - Math.pow(1 - rawT, 3);
 
@@ -212,27 +232,27 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
     const startRotY = -0.75;
     const startRotZ = isPortrait ? -0.18 : 0.18;
 
-    const { bass, mid, energy } = metricsRef.current;
+    const { bass, mid, treble, energy } = metricsRef.current;
     const time = state.clock.elapsedTime;
+    const reactive = isPlaying && isReactiveEnabled;
 
     // Close showcase proximity (+1.35) when idle, pulling smoothly back (-1.15) on playback
     const targetZ = isPlaying ? -1.15 : 1.35;
-    const floatY = isPlaying
+    const floatY = reactive
       ? Math.sin(time * 1.25) * 0.042
       : isPortrait
         ? 0
         : Math.sin(time * 0.8) * 0.012;
 
-    // Lock idle pointer-hover tilt in mobile portrait so touch targets remain rock-solid under fingertips
     const pointerX = isPortrait ? 0 : state.pointer.x;
     const pointerY = isPortrait ? 0 : state.pointer.y;
 
     const settledRotX =
       -pointerY * 0.055 +
-      (isPlaying ? Math.sin(time * 0.9) * 0.022 - bass * 0.024 : 0);
+      (reactive ? Math.sin(time * 0.9) * 0.022 - bass * 0.024 : 0);
     const settledRotY =
-      pointerX * 0.08 + (isPlaying ? Math.cos(time * 0.72) * 0.032 : 0);
-    const settledRotZ = isPlaying ? Math.sin(time * 0.6) * 0.01 : 0;
+      pointerX * 0.08 + (reactive ? Math.cos(time * 0.72) * 0.032 : 0);
+    const settledRotZ = reactive ? Math.sin(time * 0.6) * 0.01 : 0;
 
     const desiredY = THREE.MathUtils.lerp(startPosY, floatY, ease);
     const desiredZ = THREE.MathUtils.lerp(startPosZ, targetZ, ease);
@@ -306,14 +326,49 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
       }
     }
 
-    // Audio-reactive rim lights catching the Matte Deep Purple Titanium edges
-    if (backRimLightRef.current) {
-      backRimLightRef.current.intensity =
-        (isPlaying ? 6.8 : 2.8) + bass * 8.5 + energy * 4.5;
+    // Multi-color edge rim lighting around the phone during playback (excluding green)
+    const colorPhase = time * 0.22;
+    if (rimLightLeftRef.current) {
+      if (reactive) {
+        rimLightLeftRef.current.color.copy(sampleNonGreenRimColor(colorPhase, tempColor));
+        rimLightLeftRef.current.intensity = 7.5 + bass * 10.5 + energy * 5.0;
+      } else {
+        rimLightLeftRef.current.color.set('#ec4899');
+        rimLightLeftRef.current.intensity = 3.2;
+      }
     }
-    if (backCyanLightRef.current) {
-      backCyanLightRef.current.intensity =
-        (isPlaying ? 4.4 : 1.6) + mid * 6.5 + energy * 3.0;
+    if (rimLightRightRef.current) {
+      if (reactive) {
+        rimLightRightRef.current.color.copy(
+          sampleNonGreenRimColor(colorPhase + 0.26, tempColor)
+        );
+        rimLightRightRef.current.intensity = 6.5 + mid * 9.0 + energy * 4.5;
+      } else {
+        rimLightRightRef.current.color.set('#38bdf8');
+        rimLightRightRef.current.intensity = 2.6;
+      }
+    }
+    if (rimLightTopRef.current) {
+      if (reactive) {
+        rimLightTopRef.current.color.copy(
+          sampleNonGreenRimColor(colorPhase + 0.52, tempColor)
+        );
+        rimLightTopRef.current.intensity = 5.2 + treble * 7.5 + energy * 4.0;
+      } else {
+        rimLightTopRef.current.color.set('#f472b6');
+        rimLightTopRef.current.intensity = 1.6;
+      }
+    }
+    if (rimLightBottomRef.current) {
+      if (reactive) {
+        rimLightBottomRef.current.color.copy(
+          sampleNonGreenRimColor(colorPhase + 0.78, tempColor)
+        );
+        rimLightBottomRef.current.intensity = 5.4 + bass * 8.0 + mid * 4.0;
+      } else {
+        rimLightBottomRef.current.color.set('#60a5fa');
+        rimLightBottomRef.current.intensity = 1.6;
+      }
     }
   });
 
@@ -323,20 +378,34 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
 
   return (
     <>
-      {/* Reactive Purple & Blue Back Rim Lights */}
+      {/* 4 Multi-Color Edge Rim Lights Orbiting Color Stops Around the Phone (No Green) */}
       <pointLight
-        ref={backRimLightRef}
-        position={[-1.4, 0.3, -1.9]}
-        color="#a855f7"
-        intensity={4}
-        distance={11}
+        ref={rimLightLeftRef}
+        position={[-2.2, 0.4, -1.7]}
+        color="#ec4899"
+        intensity={3.2}
+        distance={13}
       />
       <pointLight
-        ref={backCyanLightRef}
-        position={[1.5, -0.2, -1.9]}
+        ref={rimLightRightRef}
+        position={[2.2, -0.4, -1.7]}
         color="#38bdf8"
-        intensity={2.4}
-        distance={11}
+        intensity={2.6}
+        distance={13}
+      />
+      <pointLight
+        ref={rimLightTopRef}
+        position={[0.4, 2.5, -1.7]}
+        color="#f472b6"
+        intensity={1.6}
+        distance={13}
+      />
+      <pointLight
+        ref={rimLightBottomRef}
+        position={[-0.4, -2.5, -1.7]}
+        color="#60a5fa"
+        intensity={1.6}
+        distance={13}
       />
 
       <group
@@ -345,14 +414,14 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
         rotation={[0.4, -0.75, isPortrait ? -0.18 : 0.18]}
         scale={0.88}
       >
-        {/* iPhone 18 Pro Max Dark Matte Deep Purple Brushed Titanium Chassis */}
+        {/* iPhone 18 Pro Max Matte Deep Rose-Pink Brushed Titanium Chassis */}
         <mesh geometry={geometries.chassis}>
           <meshStandardMaterial
-            color="#261836"
+            color="#3b152a"
             metalness={0.38}
             roughness={0.74}
             roughnessMap={brushedRoughnessMap}
-            envMapIntensity={1.15}
+            envMapIntensity={1.18}
           />
         </mesh>
 
@@ -362,37 +431,37 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
             <React.Fragment key={idx}>
               <mesh position={[1.21, offset, 0]}>
                 <boxGeometry args={[0.008, 0.04, 0.16]} />
-                <meshStandardMaterial color="#181024" metalness={0.15} roughness={0.6} />
+                <meshStandardMaterial color="#240b19" metalness={0.15} roughness={0.6} />
               </mesh>
               <mesh position={[-1.21, offset, 0]}>
                 <boxGeometry args={[0.008, 0.04, 0.16]} />
-                <meshStandardMaterial color="#181024" metalness={0.15} roughness={0.6} />
+                <meshStandardMaterial color="#240b19" metalness={0.15} roughness={0.6} />
               </mesh>
             </React.Fragment>
           ) : (
             <React.Fragment key={idx}>
               <mesh position={[offset, 1.21, 0]}>
                 <boxGeometry args={[0.04, 0.008, 0.16]} />
-                <meshStandardMaterial color="#181024" metalness={0.15} roughness={0.6} />
+                <meshStandardMaterial color="#240b19" metalness={0.15} roughness={0.6} />
               </mesh>
               <mesh position={[offset, -1.21, 0]}>
                 <boxGeometry args={[0.04, 0.008, 0.16]} />
-                <meshStandardMaterial color="#181024" metalness={0.15} roughness={0.6} />
+                <meshStandardMaterial color="#240b19" metalness={0.15} roughness={0.6} />
               </mesh>
             </React.Fragment>
           )
         )}
 
-        {/* Rear Matte Deep Purple Frosted Glass Back */}
+        {/* Rear Matte Rose Frosted Glass Back */}
         <mesh geometry={geometries.backGlass} position={[0, 0, -0.112]}>
-          <meshStandardMaterial color="#1b1028" metalness={0.08} roughness={0.82} />
+          <meshStandardMaterial color="#240b19" metalness={0.08} roughness={0.82} />
         </mesh>
 
         {/* Rear Pro Max Triple-Camera Plateau (Machined Optics & AR Sapphire Glass) */}
         <group position={plateauPosition}>
           <mesh geometry={geometries.cameraPlateau}>
             <meshStandardMaterial
-              color="#241634"
+              color="#361327"
               metalness={0.36}
               roughness={0.68}
               roughnessMap={brushedRoughnessMap}
@@ -402,16 +471,16 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
             <group key={idx} position={[cx, cy, -0.036]}>
               <mesh rotation={[Math.PI / 2, 0, 0]}>
                 <cylinderGeometry args={[0.174, 0.178, 0.042, 40]} />
-                <meshStandardMaterial color="#3e2b58" metalness={0.55} roughness={0.42} />
+                <meshStandardMaterial color="#5e2345" metalness={0.55} roughness={0.42} />
               </mesh>
               <mesh position={[0, 0, -0.012]} rotation={[Math.PI / 2, 0, 0]}>
                 <cylinderGeometry args={[0.145, 0.145, 0.025, 36]} />
-                <meshStandardMaterial color="#090712" metalness={0.2} roughness={0.75} />
+                <meshStandardMaterial color="#0b0610" metalness={0.2} roughness={0.75} />
               </mesh>
               <mesh position={[0, 0, -0.024]} rotation={[Math.PI / 2, 0, 0]}>
                 <cylinderGeometry args={[0.115, 0.115, 0.012, 32]} />
                 <meshStandardMaterial
-                  color="#18123c"
+                  color="#18284e"
                   metalness={0.88}
                   roughness={0.04}
                   envMapIntensity={2.3}
@@ -425,7 +494,7 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
           ))}
           <mesh position={[0.2, 0.24, -0.028]} rotation={[Math.PI / 2, 0, 0]}>
             <cylinderGeometry args={[0.072, 0.072, 0.01, 28]} />
-            <meshStandardMaterial color="#36254b" metalness={0.5} roughness={0.45} />
+            <meshStandardMaterial color="#521d3b" metalness={0.5} roughness={0.45} />
           </mesh>
           <mesh position={[0.2, 0.24, -0.032]} rotation={[Math.PI / 2, 0, 0]}>
             <cylinderGeometry args={[0.058, 0.058, 0.012, 24]} />
@@ -440,29 +509,26 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
         {/* Precision Hardware Buttons & USB-C / Speakers */}
         {isPortrait ? (
           <>
-            {/* Portrait Left Rail: Action + Volume Up/Down */}
             <mesh position={[-1.222, 1.15, 0]}>
               <boxGeometry args={[0.026, 0.18, 0.064]} />
-              <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
+              <meshStandardMaterial color="#592041" metalness={0.48} roughness={0.54} />
             </mesh>
             <mesh position={[-1.222, 0.72, 0]}>
               <boxGeometry args={[0.026, 0.32, 0.064]} />
-              <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
+              <meshStandardMaterial color="#592041" metalness={0.48} roughness={0.54} />
             </mesh>
             <mesh position={[-1.222, 0.3, 0]}>
               <boxGeometry args={[0.026, 0.32, 0.064]} />
-              <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
+              <meshStandardMaterial color="#592041" metalness={0.48} roughness={0.54} />
             </mesh>
-            {/* Portrait Right Rail: Power + Camera Control */}
             <mesh position={[1.222, 0.55, 0]}>
               <boxGeometry args={[0.026, 0.48, 0.064]} />
-              <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
+              <meshStandardMaterial color="#592041" metalness={0.48} roughness={0.54} />
             </mesh>
             <mesh position={[1.217, -0.92, 0]}>
               <boxGeometry args={[0.018, 0.36, 0.06]} />
-              <meshStandardMaterial color="#1d132b" metalness={0.35} roughness={0.48} />
+              <meshStandardMaterial color="#2a1020" metalness={0.35} roughness={0.48} />
             </mesh>
-            {/* Portrait Bottom Edge: USB-C + Speaker Grilles */}
             <mesh
               position={[0, -2.48, 0]}
               rotation={[0, 0, Math.PI / 2]}
@@ -480,29 +546,26 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
           </>
         ) : (
           <>
-            {/* Landscape Top Rail: Action + Volume Up/Down */}
             <mesh position={[-1.15, 1.222, 0]}>
               <boxGeometry args={[0.18, 0.026, 0.064]} />
-              <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
+              <meshStandardMaterial color="#592041" metalness={0.48} roughness={0.54} />
             </mesh>
             <mesh position={[-0.72, 1.222, 0]}>
               <boxGeometry args={[0.32, 0.026, 0.064]} />
-              <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
+              <meshStandardMaterial color="#592041" metalness={0.48} roughness={0.54} />
             </mesh>
             <mesh position={[-0.3, 1.222, 0]}>
               <boxGeometry args={[0.32, 0.026, 0.064]} />
-              <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
+              <meshStandardMaterial color="#592041" metalness={0.48} roughness={0.54} />
             </mesh>
-            {/* Landscape Bottom Rail: Power + Camera Control */}
             <mesh position={[-0.55, -1.222, 0]}>
               <boxGeometry args={[0.48, 0.026, 0.064]} />
-              <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
+              <meshStandardMaterial color="#592041" metalness={0.48} roughness={0.54} />
             </mesh>
             <mesh position={[0.92, -1.217, 0]}>
               <boxGeometry args={[0.36, 0.018, 0.06]} />
-              <meshStandardMaterial color="#1d132b" metalness={0.35} roughness={0.48} />
+              <meshStandardMaterial color="#2a1020" metalness={0.35} roughness={0.48} />
             </mesh>
-            {/* Landscape Right Edge: Flush USB-C Port & Speaker Micro-Grilles */}
             <mesh position={[2.48, 0, 0]} scale={[0.3, 1, 0.7]}>
               <capsuleGeometry args={[0.032, 0.2, 8, 16]} />
               <meshStandardMaterial color="#09090f" metalness={0.55} roughness={0.38} />
@@ -516,7 +579,7 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
           </>
         )}
 
-        {/* Front Obsidian Ceramic Shield Bezel (tight ultra-thin Pro Max rim) */}
+        {/* Front Obsidian Ceramic Shield Bezel */}
         <mesh geometry={geometries.frontBezel} position={[0, 0, 0.112]}>
           <meshStandardMaterial
             color="#05050a"
@@ -526,9 +589,9 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
           />
         </mesh>
 
-        {/* OLED Display Backing Plane (exact match to DOM LCD corners) */}
+        {/* OLED Display Backing Plane */}
         <mesh geometry={geometries.oledBacking} position={[0, 0, 0.1205]}>
-          <meshBasicMaterial color="#090418" />
+          <meshBasicMaterial color="#100614" />
         </mesh>
       </group>
     </>

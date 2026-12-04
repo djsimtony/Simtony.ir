@@ -21,6 +21,7 @@ interface MusicPlayerUIProps {
   activeEpisode: Episode;
   mode: MediaMode;
   isPortrait?: boolean;
+  isReactiveEnabled: boolean;
   videoCount: number;
   isPlaying: boolean;
   isLiveAudio: boolean;
@@ -37,7 +38,7 @@ interface MusicPlayerUIProps {
   onToggleMute: () => void;
   onSelectEpisode: (ep: Episode) => void;
   onModeChange: (mode: MediaMode) => void;
-  onReplayBoot: () => void;
+  onToggleReactive: () => void;
 }
 
 function formatTime(sec: number): string {
@@ -52,6 +53,7 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
   activeEpisode,
   mode,
   isPortrait = false,
+  isReactiveEnabled,
   videoCount,
   isPlaying,
   isLiveAudio,
@@ -68,7 +70,7 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
   onToggleMute,
   onSelectEpisode,
   onModeChange,
-  onReplayBoot
+  onToggleReactive
 }) => {
   const [coverError, setCoverError] = useState(false);
   const [tracklistEpisode, setTracklistEpisode] = useState<Episode | null>(null);
@@ -90,7 +92,7 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
   const coverHeroCard = (
     <div className="liquid-glass flex items-center gap-3.5 rounded-2xl p-3">
       <div
-        className={`relative shrink-0 overflow-hidden rounded-xl border border-white/25 ring-1 ring-[#a855f7]/25 shadow-[0_10px_28px_rgba(11,6,29,0.7)] ${
+        className={`relative shrink-0 overflow-hidden rounded-2xl border border-white/30 ring-1 ring-[#ec4899]/35 shadow-[0_10px_28px_rgba(16,6,20,0.7)] ${
           isPortrait ? 'h-24 w-24' : 'h-28 w-28'
         }`}
       >
@@ -107,36 +109,36 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
             className="flex h-full w-full flex-col items-center justify-center p-2 text-center"
             style={{
               background:
-                'linear-gradient(135deg, #2e1065 0%, #a855f7 52%, #1d4ed8 100%)'
+                'linear-gradient(135deg, #500724 0%, #ec4899 52%, #38bdf8 100%)'
             }}
           >
-            <Sun className="mb-1 h-7 w-7 text-[#38bdf8]" />
+            <Sun className="mb-1 h-7 w-7 text-[#7dd3fc]" />
             <span className="font-[family-name:var(--font-display)] text-[10px] font-extrabold tracking-[0.2em] text-white">
               SUNLIGHT
             </span>
           </div>
         )}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-[#090418]/25 via-transparent to-white/20" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-[#100614]/25 via-transparent to-white/20" />
       </div>
 
       <div className="min-w-0 flex-1">
-        <div className="text-[10px] font-semibold tracking-[0.16em] text-[#c4b5fd]">
+        <div className="text-[10px] font-bold tracking-[0.16em] text-[#f472b6]">
           EP {activeEpisode.partNumber}
         </div>
         <h2
-          className={`mt-0.5 truncate bg-gradient-to-r from-white via-[#f3e8ff] to-[#38bdf8] bg-clip-text font-[family-name:var(--font-display)] font-extrabold tracking-wide text-transparent ${
+          className={`mt-0.5 truncate bg-gradient-to-r from-white via-[#fbcfe8] to-[#7dd3fc] bg-clip-text font-[family-name:var(--font-display)] font-extrabold tracking-wide text-transparent ${
             isPortrait ? 'text-2xl' : 'text-xl'
           }`}
         >
           {MIX_META.title}
         </h2>
-        <p className="truncate text-xs font-semibold tracking-[0.18em] text-[#38bdf8]">
+        <p className="truncate text-xs font-bold tracking-[0.18em] text-[#7dd3fc]">
           {MIX_META.artist}
         </p>
-        <p className="mt-1 truncate text-[11px] text-white/70">
+        <p className="mt-1 truncate text-[11px] font-medium text-white">
           {activeEpisode.subtitle}
         </p>
-        <div className="mt-1.5 flex items-center gap-1.5 text-[10px] font-medium text-white/60">
+        <div className="mt-1.5 flex items-center gap-1.5 text-[10px] font-semibold text-white">
           <span className="tabular-nums">{activeEpisode.bpm ?? '124 BPM'}</span>
           <span aria-hidden="true">·</span>
           <span>{audioMissingFallback ? 'Synth Reactive' : activeEpisode.tag}</span>
@@ -155,8 +157,8 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
             style={{
               width: `${progressPct}%`,
               background:
-                'linear-gradient(90deg, #a855f7 0%, #6366f1 45%, #38bdf8 100%)',
-              boxShadow: '0 0 12px rgba(56, 189, 248, 0.72)'
+                'linear-gradient(90deg, #ec4899 0%, #f472b6 45%, #7dd3fc 100%)',
+              boxShadow: '0 0 12px rgba(125, 211, 252, 0.8)'
             }}
           />
           <input
@@ -170,7 +172,7 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
             className="glass-range relative z-10 w-full touch-pan-x"
           />
         </div>
-        <div className="mt-1.5 flex justify-between font-mono text-[11px] tabular-nums text-white/65">
+        <div className="mt-1.5 flex justify-between font-mono text-[11px] font-medium tabular-nums text-white">
           <span>{formatTime(currentTime)}</span>
           <span>
             {duration > 0 ? formatTime(duration) : activeEpisode.durationLabel}
@@ -178,7 +180,7 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
         </div>
       </div>
 
-      {/* Transport + Pop-up Volume + Download */}
+      {/* Transport + Pop-up Volume + Download (iPhone-style Squircle Buttons) */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <button
@@ -186,29 +188,29 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
             onClick={() => onSkip(-10)}
             title="Back 10s"
             aria-label="Skip back 10 seconds"
-            className={`liquid-glass-subtle flex shrink-0 cursor-pointer items-center justify-center rounded-xl text-white/85 transition touch-manipulation hover:border-white/35 hover:text-white focus-visible:outline-2 focus-visible:outline-[#38bdf8] ${
-              isPortrait ? 'h-10 w-10' : 'h-9 w-9'
+            className={`liquid-glass-subtle flex shrink-0 cursor-pointer items-center justify-center rounded-2xl text-white transition touch-manipulation hover:border-white/40 focus-visible:outline-2 focus-visible:outline-[#7dd3fc] ${
+              isPortrait ? 'h-11 w-11' : 'h-10 w-10'
             }`}
           >
-            <RotateCcw className="h-4 w-4" />
+            <RotateCcw className="h-5 w-5" />
           </button>
 
           <button
             type="button"
             onClick={onTogglePlay}
             aria-label={isPlaying ? 'Pause' : 'Play'}
-            className={`liquid-glass-button flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-xl text-xs font-bold tracking-wider text-white touch-manipulation focus-visible:outline-2 focus-visible:outline-[#38bdf8] ${
-              isPortrait ? 'h-11 w-28' : 'h-10 w-24'
+            className={`liquid-glass-button flex shrink-0 cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-2xl text-xs font-bold tracking-wider text-white touch-manipulation focus-visible:outline-2 focus-visible:outline-[#7dd3fc] ${
+              isPortrait ? 'h-12 w-32' : 'h-10 w-28'
             }`}
           >
             {isPlaying ? (
               <>
-                <Pause className="h-4 w-4 fill-current" />
+                <Pause className="h-5 w-5 fill-current" />
                 <span>Pause</span>
               </>
             ) : (
               <>
-                <Play className="h-4 w-4 fill-current" />
+                <Play className="h-5 w-5 fill-current" />
                 <span>Play</span>
               </>
             )}
@@ -219,11 +221,11 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
             onClick={() => onSkip(10)}
             title="Forward 10s"
             aria-label="Skip forward 10 seconds"
-            className={`liquid-glass-subtle flex shrink-0 cursor-pointer items-center justify-center rounded-xl text-white/85 transition touch-manipulation hover:border-white/35 hover:text-white focus-visible:outline-2 focus-visible:outline-[#38bdf8] ${
-              isPortrait ? 'h-10 w-10' : 'h-9 w-9'
+            className={`liquid-glass-subtle flex shrink-0 cursor-pointer items-center justify-center rounded-2xl text-white transition touch-manipulation hover:border-white/40 focus-visible:outline-2 focus-visible:outline-[#7dd3fc] ${
+              isPortrait ? 'h-11 w-11' : 'h-10 w-10'
             }`}
           >
-            <RotateCw className="h-4 w-4" />
+            <RotateCw className="h-5 w-5" />
           </button>
         </div>
 
@@ -241,11 +243,11 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
               download={activeEpisode.downloadFilename ?? 'SUNLIGHT-EP-01.mp3'}
               target="_blank"
               rel="noopener noreferrer"
-              className={`liquid-glass-button flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl font-semibold text-white touch-manipulation focus-visible:outline-2 focus-visible:outline-[#38bdf8] ${
-                isPortrait ? 'h-10 px-3 text-[11px]' : 'h-9 px-3.5 text-[11px]'
+              className={`liquid-glass-button flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-2xl font-bold text-white touch-manipulation focus-visible:outline-2 focus-visible:outline-[#7dd3fc] ${
+                isPortrait ? 'h-10 px-3 text-[11px]' : 'h-10 px-3.5 text-[11px]'
               }`}
             >
-              <Download className="h-3.5 w-3.5 text-[#38bdf8]" />
+              <Download className="h-4 w-4 text-[#7dd3fc]" />
               <span>{isPortrait ? 'MP3' : 'Download Mix'}</span>
             </a>
           )}
@@ -261,15 +263,16 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
       }`}
       style={{
         background:
-          'radial-gradient(circle at 16% 18%, rgba(168,85,247,0.24) 0%, rgba(36,13,82,0.58) 42%, rgba(9,5,24,0.98) 100%)'
+          'radial-gradient(circle at 16% 18%, rgba(236,72,153,0.28) 0%, rgba(56,16,44,0.6) 44%, rgba(12,6,20,0.98) 100%)'
       }}
     >
       {/* Top Status & Mode Selector Bar */}
       <PlayerTopBar
         mode={mode}
         isPortrait={isPortrait}
+        isReactiveEnabled={isReactiveEnabled}
         onModeChange={onModeChange}
-        onReplayBoot={onReplayBoot}
+        onToggleReactive={onToggleReactive}
         videoCount={videoCount}
       />
 
@@ -283,6 +286,7 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
               metricsRef={metricsRef}
               isPlaying={isPlaying}
               isLiveAudio={isLiveAudio}
+              isReactiveEnabled={isReactiveEnabled}
             />
           </div>
           <EpisodeList
@@ -303,6 +307,7 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
               metricsRef={metricsRef}
               isPlaying={isPlaying}
               isLiveAudio={isLiveAudio}
+              isReactiveEnabled={isReactiveEnabled}
             />
           </div>
 
@@ -330,20 +335,20 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
             isPortrait ? 'px-4 pb-5 pt-12' : 'py-4 pl-12 pr-5'
           }`}
           style={{
-            background: 'rgba(8, 4, 22, 0.94)'
+            background: 'rgba(14, 5, 18, 0.94)'
           }}
         >
           <div className="liquid-glass flex h-full w-full flex-col overflow-hidden rounded-2xl p-4">
-            <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-2.5">
+            <div className="mb-3 flex items-center justify-between border-b border-white/15 pb-2.5">
               <div className="flex min-w-0 items-center gap-2">
-                <ListMusic className="h-4 w-4 shrink-0 text-[#38bdf8]" />
+                <ListMusic className="h-4 w-4 shrink-0 text-[#7dd3fc]" />
                 <h3 className="truncate font-[family-name:var(--font-display)] text-sm font-bold tracking-wider text-white">
                   {tracklistEpisode.title}
                 </h3>
-                <span className="text-white/35" aria-hidden="true">
+                <span className="text-white" aria-hidden="true">
                   ·
                 </span>
-                <span className="shrink-0 text-[11px] font-medium text-[#c4b5fd]">
+                <span className="shrink-0 text-[11px] font-semibold text-[#f472b6]">
                   {tracklistEpisode.tracklist.length} Tracks
                 </span>
               </div>
@@ -352,7 +357,7 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
                 type="button"
                 onClick={() => setTracklistEpisode(null)}
                 aria-label="Close Tracklist"
-                className="liquid-glass-subtle flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-white/85 transition touch-manipulation hover:border-white/35 hover:text-white focus-visible:outline-2 focus-visible:outline-[#38bdf8]"
+                className="liquid-glass-subtle flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl text-white transition touch-manipulation hover:border-white/40 focus-visible:outline-2 focus-visible:outline-[#7dd3fc]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -368,14 +373,14 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
               {tracklistEpisode.tracklist.map((track, idx) => (
                 <li
                   key={idx}
-                  className={`flex items-center gap-2.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 text-white/90 transition hover:border-[#38bdf8]/40 hover:bg-white/[0.08] ${
+                  className={`flex items-center gap-2.5 rounded-xl border border-white/15 bg-white/[0.06] px-3 text-white transition hover:border-[#7dd3fc]/50 hover:bg-white/[0.1] ${
                     isPortrait ? 'py-2 text-xs' : 'py-1.5 text-[11px]'
                   }`}
                 >
-                  <span className="w-5 shrink-0 font-mono text-[10px] font-semibold tabular-nums text-[#38bdf8]">
+                  <span className="w-5 shrink-0 font-mono text-[10px] font-bold tabular-nums text-[#7dd3fc]">
                     {String(idx + 1).padStart(2, '0')}.
                   </span>
-                  <span className="truncate font-medium">{track}</span>
+                  <span className="truncate font-medium text-white">{track}</span>
                 </li>
               ))}
             </ol>

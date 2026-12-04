@@ -5,6 +5,7 @@ interface AudioVisualizerProps {
   metricsRef: React.MutableRefObject<AudioMetrics>;
   isPlaying: boolean;
   isLiveAudio: boolean;
+  isReactiveEnabled: boolean;
 }
 
 const DISPLAY_BAR_COUNT = 44;
@@ -12,7 +13,8 @@ const DISPLAY_BAR_COUNT = 44;
 export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
   metricsRef,
   isPlaying,
-  isLiveAudio
+  isLiveAudio,
+  isReactiveEnabled
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const glowRef = useRef<HTMLDivElement>(null);
@@ -44,15 +46,15 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
 
     const draw = () => {
       const { bins, energy } = metricsRef.current;
+      const reactive = isPlaying && isReactiveEnabled;
       const w = canvas.width;
       const h = canvas.height;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
 
       ctx.clearRect(0, 0, w, h);
 
-      // Subtle hairline baseline near the bottom
       const baselineY = h - 3 * dpr;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.08)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
       ctx.fillRect(0, baselineY, w, Math.max(1, dpr * 0.75));
 
       const barGap = 2.5 * dpr;
@@ -63,17 +65,19 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
       const maxBarH = Math.max(8, baselineY - 6 * dpr);
 
       const barGrad = ctx.createLinearGradient(0, baselineY, 0, baselineY - maxBarH);
-      barGrad.addColorStop(0, '#1d4ed8');
-      barGrad.addColorStop(0.55, '#a855f7');
-      barGrad.addColorStop(1, '#38bdf8');
+      barGrad.addColorStop(0, '#ec4899');
+      barGrad.addColorStop(0.5, '#f472b6');
+      barGrad.addColorStop(1, '#7dd3fc');
 
       for (let i = 0; i < DISPLAY_BAR_COUNT; i++) {
-        // Interpolate cleanly across the source analyzer bins
-        const srcPos = (i / (DISPLAY_BAR_COUNT - 1)) * Math.max(0, bins.length - 1);
-        const lo = Math.floor(srcPos);
-        const hi = Math.min(bins.length - 1, lo + 1);
-        const frac = srcPos - lo;
-        const raw = (bins[lo] ?? 0.08) * (1 - frac) + (bins[hi] ?? 0.08) * frac;
+        let raw = 0.08;
+        if (reactive) {
+          const srcPos = (i / (DISPLAY_BAR_COUNT - 1)) * Math.max(0, bins.length - 1);
+          const lo = Math.floor(srcPos);
+          const hi = Math.min(bins.length - 1, lo + 1);
+          const frac = srcPos - lo;
+          raw = (bins[lo] ?? 0.08) * (1 - frac) + (bins[hi] ?? 0.08) * frac;
+        }
 
         const targetVal = Math.max(0.06, Math.min(1, raw));
         const prev = smoothedRef.current[i] ?? 0.06;
@@ -92,15 +96,14 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
         const radius = Math.min(barWidth * 0.5, 2.5 * dpr);
 
         ctx.fillStyle = barGrad;
-        ctx.globalAlpha = 0.52 + val * 0.48;
+        ctx.globalAlpha = 0.56 + val * 0.44;
         ctx.beginPath();
         ctx.roundRect(x, y, barWidth, barH, [radius, radius, 0, 0]);
         ctx.fill();
 
-        // Crisp luminous peak tick
         const peakY = baselineY - peaksRef.current[i] * maxBarH - 2.5 * dpr;
-        ctx.fillStyle = '#e0f2fe';
-        ctx.globalAlpha = 0.35 + peaksRef.current[i] * 0.6;
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = 0.45 + peaksRef.current[i] * 0.55;
         ctx.fillRect(x, Math.max(0, peakY), barWidth, Math.max(1.2, 1.4 * dpr));
       }
 
@@ -108,7 +111,7 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
 
       if (glowRef.current) {
         glowRef.current.style.opacity = (
-          isPlaying ? 0.32 + energy * 0.55 : 0.14
+          reactive ? 0.34 + energy * 0.55 : 0.14
         ).toFixed(3);
       }
 
@@ -120,7 +123,7 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
       cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  }, [isPlaying, metricsRef]);
+  }, [isPlaying, isReactiveEnabled, metricsRef]);
 
   return (
     <div className="liquid-glass-subtle relative flex min-h-0 flex-1 flex-col justify-between overflow-hidden rounded-2xl px-3.5 py-3">
@@ -130,14 +133,20 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
         className="pointer-events-none absolute inset-0 transition-opacity duration-200"
         style={{
           background:
-            'radial-gradient(ellipse at center bottom, rgba(56,189,248,0.34), rgba(168,85,247,0.22) 55%, transparent 80%)'
+            'radial-gradient(ellipse at center bottom, rgba(125,211,252,0.36), rgba(236,72,153,0.26) 55%, transparent 80%)'
         }}
       />
 
-      <div className="relative z-10 mb-2 flex items-center justify-between text-[10px] font-medium tracking-[0.12em] text-white/65">
+      <div className="relative z-10 mb-2 flex items-center justify-between text-[10px] font-semibold tracking-[0.12em] text-white">
         <span>Audio Spectrum</span>
-        <span className="text-[#38bdf8]">
-          {isPlaying ? (isLiveAudio ? 'Web Audio Live' : 'Reactive Pulse') : 'Standby'}
+        <span className={isReactiveEnabled ? 'text-[#7dd3fc]' : 'text-[#f472b6]'}>
+          {!isReactiveEnabled
+            ? 'React Off'
+            : isPlaying
+              ? isLiveAudio
+                ? 'Web Audio Live'
+                : 'Reactive Pulse'
+              : 'Standby'}
         </span>
       </div>
 

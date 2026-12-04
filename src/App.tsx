@@ -19,15 +19,16 @@ const VIDEO_REFRESH_INTERVAL_MS = 180_000;
 export function App() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
+  const [showEntryLauncher, setShowEntryLauncher] = useState(true);
   const [mediaMode, setMediaMode] = useState<MediaMode>('music');
   const [activeEpisode, setActiveEpisode] = useState<Episode>(EPISODES[0]);
   const [isPlaying, setIsPlaying] = useState(false);
+  const [isReactiveEnabled, setIsReactiveEnabled] = useState(true);
   const [audioMissingFallback, setAudioMissingFallback] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(0.85);
   const [isMuted, setIsMuted] = useState(false);
-  const [showBootScreen, setShowBootScreen] = useState(true);
   const isPortrait = useIsPortrait();
 
   const [youtubeVideos, setYoutubeVideos] = useState<YouTubeVideoItem[]>(
@@ -73,15 +74,6 @@ export function App() {
     return () => window.clearInterval(interval);
   }, [syncYouTubeChannel]);
 
-  // Boot & metallic shine sequence -> smoothly transition to Music/Video screen
-  useEffect(() => {
-    if (!showBootScreen) return;
-    const timer = window.setTimeout(() => {
-      setShowBootScreen(false);
-    }, 2500);
-    return () => window.clearTimeout(timer);
-  }, [showBootScreen]);
-
   // Sync volume & mute to <audio>
   useEffect(() => {
     if (!audioRef.current) return;
@@ -105,6 +97,7 @@ export function App() {
         setIsPlaying(false);
       }
       setMediaMode(nextMode);
+      setShowEntryLauncher(false);
     },
     [isPlaying]
   );
@@ -188,8 +181,12 @@ export function App() {
     setIsMuted((prev) => !prev);
   }, []);
 
+  const handleToggleReactive = useCallback(() => {
+    setIsReactiveEnabled((prev) => !prev);
+  }, []);
+
   return (
-    <main className="relative h-[100dvh] w-screen overflow-hidden bg-[#04020b]">
+    <main className="relative h-[100dvh] w-screen overflow-hidden bg-[#05020a]">
       {/* Real HTML5 Audio Element */}
       <audio
         ref={audioRef}
@@ -204,8 +201,12 @@ export function App() {
         onError={() => setAudioMissingFallback(true)}
       />
 
-      {/* Audio-Reactive Purple & Blue Ambient Glow Behind the 3D Phone */}
-      <AmbientGlow metricsRef={metricsRef} isPlaying={isPlaying} />
+      {/* Multi-Color Non-Green Audio-Reactive Glow Behind the 3D Phone */}
+      <AmbientGlow
+        metricsRef={metricsRef}
+        isPlaying={isPlaying}
+        isReactiveEnabled={isReactiveEnabled}
+      />
 
       {/* Minimal Stage Header (Left Brand Only) */}
       <header className="pointer-events-none fixed left-4 top-3 z-30 flex items-center sm:left-6 sm:top-5">
@@ -225,16 +226,19 @@ export function App() {
         </div>
       </header>
 
-      {/* Framed 3D Deep Purple iPhone 18 Pro Max Stage */}
+      {/* Framed 3D Matte Pink iPhone 18 Pro Max Stage */}
       <PhoneScene
         isPlaying={isPlaying}
+        isReactiveEnabled={isReactiveEnabled}
         isPortrait={isPortrait}
         metricsRef={metricsRef}
       >
         <div className="relative h-full w-full">
           <LogoBootScreen
-            visible={showBootScreen}
-            onSkip={() => setShowBootScreen(false)}
+            visible={showEntryLauncher}
+            isPortrait={isPortrait}
+            videoCount={youtubeVideos.length}
+            onSelectMode={handleModeChange}
           />
           {mediaMode === 'music' ? (
             <MusicPlayerUI
@@ -242,6 +246,7 @@ export function App() {
               activeEpisode={activeEpisode}
               mode={mediaMode}
               isPortrait={isPortrait}
+              isReactiveEnabled={isReactiveEnabled}
               videoCount={youtubeVideos.length}
               isPlaying={isPlaying}
               isLiveAudio={isLiveAudio}
@@ -258,7 +263,7 @@ export function App() {
               onToggleMute={handleToggleMute}
               onSelectEpisode={handleSelectEpisode}
               onModeChange={handleModeChange}
-              onReplayBoot={() => setShowBootScreen(true)}
+              onToggleReactive={handleToggleReactive}
             />
           ) : (
             <VideoPlayerUI
@@ -268,10 +273,11 @@ export function App() {
               syncError={videoSyncError}
               mode={mediaMode}
               isPortrait={isPortrait}
+              isReactiveEnabled={isReactiveEnabled}
               onModeChange={handleModeChange}
               onSelectVideo={handleSelectVideo}
               onRefreshVideos={() => void syncYouTubeChannel(true)}
-              onReplayBoot={() => setShowBootScreen(true)}
+              onToggleReactive={handleToggleReactive}
             />
           )}
         </div>

@@ -88,7 +88,7 @@ export const SocialDock: React.FC = () => {
           target="_blank"
           rel="noopener noreferrer"
           title={`${item.label} (${item.handle})`}
-          className={`stage-glass-surface pointer-events-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-[11px] font-semibold text-white/90 transition duration-200 touch-manipulation hover:-translate-y-0.5 hover:text-white focus-visible:outline-2 focus-visible:outline-[#38bdf8] sm:gap-2 sm:px-3.5 sm:text-xs ${item.accentClass}`}
+          className={`stage-glass-surface pointer-events-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-[11px] font-semibold text-white transition duration-200 touch-manipulation hover:-translate-y-0.5 hover:text-white focus-visible:outline-2 focus-visible:outline-[#7dd3fc] sm:gap-2 sm:px-3.5 sm:text-xs ${item.accentClass}`}
         >
           <span className={item.iconColorClass}>
             <SocialBrandIcon id={item.id} />

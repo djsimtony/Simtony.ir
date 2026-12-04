@@ -45,13 +45,13 @@ export const VolumePopover: React.FC<VolumePopoverProps> = ({
         aria-label="Volume Controls"
         aria-expanded={open}
         title="Volume"
-        className={`liquid-glass-subtle flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl transition touch-manipulation focus-visible:outline-2 focus-visible:outline-[#38bdf8] ${
+        className={`liquid-glass-subtle flex h-10 w-10 cursor-pointer items-center justify-center rounded-2xl text-white transition touch-manipulation focus-visible:outline-2 focus-visible:outline-[#7dd3fc] ${
           open
-            ? 'border-[#38bdf8]/70 text-[#38bdf8] shadow-[0_0_16px_rgba(56,189,248,0.35)]'
-            : 'text-white/85 hover:border-white/35 hover:text-white'
+            ? 'border-[#7dd3fc]/80 text-[#7dd3fc] shadow-[0_0_16px_rgba(125,211,252,0.4)]'
+            : 'hover:border-white/40'
         }`}
       >
-        <VolumeIcon className="h-4 w-4" />
+        <VolumeIcon className="h-5 w-5" />
       </button>
 
       {open && (
@@ -59,19 +59,19 @@ export const VolumePopover: React.FC<VolumePopoverProps> = ({
           className="liquid-glass absolute bottom-12 right-0 z-50 w-44 rounded-2xl p-3 shadow-2xl"
           style={{
             background:
-              'linear-gradient(145deg, rgba(30, 14, 72, 0.92) 0%, rgba(15, 9, 40, 0.95) 100%)'
+              'linear-gradient(145deg, rgba(64, 14, 46, 0.94) 0%, rgba(16, 12, 34, 0.96) 100%)'
           }}
         >
           <div className="mb-2 flex items-center justify-between">
             <button
               type="button"
               onClick={onToggleMute}
-              className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg bg-white/10 px-2 py-1 text-[11px] font-semibold text-white/90 transition touch-manipulation hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-[#38bdf8]"
+              className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg bg-white/15 px-2 py-1 text-[11px] font-semibold text-white transition touch-manipulation hover:bg-white/25 focus-visible:outline-2 focus-visible:outline-[#7dd3fc]"
             >
-              <VolumeIcon className="h-3.5 w-3.5 text-[#38bdf8]" />
+              <VolumeIcon className="h-3.5 w-3.5 text-[#7dd3fc]" />
               {isMuted || volume === 0 ? 'Unmute' : 'Mute'}
             </button>
-            <span className="font-mono text-[11px] font-semibold tabular-nums text-[#38bdf8]">
+            <span className="font-mono text-[11px] font-bold tabular-nums text-[#7dd3fc]">
               {pct}%
             </span>
           </div>
