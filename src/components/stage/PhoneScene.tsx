@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas, useThree } from '@react-three/fiber';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -42,34 +42,43 @@ const TAN_HALF_FOV = Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV / 2));
 const ResponsiveCamera: React.FC<{ isPortrait: boolean }> = ({ isPortrait }) => {
   const { camera, size } = useThree();
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const aspect = size.width / Math.max(1, size.height);
 
     // Frame either Vertical Portrait phone (on mobile) or Horizontal Landscape phone (on desktop)
     // closely at rest with clean margins for top header & bottom social dock.
     const distForWidth = isPortrait
-      ? 1.42 / (TAN_HALF_FOV * aspect)
-      : 2.74 / (TAN_HALF_FOV * aspect);
+      ? 1.48 / (TAN_HALF_FOV * aspect)
+      : 2.95 / (TAN_HALF_FOV * aspect);
     const distForHeight = isPortrait
-      ? 3.12 / TAN_HALF_FOV
-      : 1.44 / TAN_HALF_FOV;
+      ? 3.35 / TAN_HALF_FOV
+      : 1.58 / TAN_HALF_FOV;
     const targetZ = IDLE_PHONE_Z + Math.max(distForWidth, distForHeight);
 
     camera.position.set(0, 0, targetZ);
     camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
   }, [camera, isPortrait, size.width, size.height]);
 
   return null;
 };
 
 const CAMERA_CONFIG = {
-  position: [0, 0, 5.83] as [number, number, number],
+  position: [0, 0, 6.2] as [number, number, number],
   fov: CAMERA_FOV,
   near: 0.1,
   far: 45
 };
 
 const HEMI_ARGS: [string, string, number] = ['#ddd6fe', '#1d4ed8', 0.72];
+
+const SCREEN_BASE_STYLE: React.CSSProperties = {
+  position: 'absolute',
+  top: 0,
+  left: 0,
+  transformOrigin: '0 0',
+  willChange: 'transform'
+};
 
 export const PhoneScene: React.FC<PhoneSceneProps> = ({
   isPlaying,
@@ -78,9 +87,16 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
   children
 }) => {
   const [contextLost, setContextLost] = useState(false);
-  const htmlPortalRef = useRef<HTMLDivElement>(null);
+  const screenElRef = useRef<HTMLDivElement>(null);
   const webglSupported = useMemo(() => isWebGLAvailable(), []);
   const isSoftwareGl = useMemo(() => detectSoftwareWebGL(), []);
+
+  useLayoutEffect(() => {
+    const el = screenElRef.current;
+    if (el && !el.style.transform) {
+      el.style.opacity = '0';
+    }
+  }, []);
 
   const glConfig = useMemo(
     () => ({
@@ -104,8 +120,8 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
         <div
           className={`relative overflow-hidden border-4 border-[#2c1e3d] bg-[#04020b] shadow-[0_24px_80px_rgba(168,85,247,0.35)] ${
             isPortrait
-              ? 'h-[72vh] max-h-[880px] w-full max-w-[405px] rounded-[42px]'
-              : 'h-[405px] w-full max-w-[900px] rounded-[38px]'
+              ? 'h-[72vh] max-h-[900px] w-full max-w-[416px] rounded-[44px]'
+              : 'h-[416px] w-full max-w-[900px] rounded-[44px]'
           }`}
         >
           {children}
@@ -147,17 +163,46 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
           isPlaying={isPlaying}
           isPortrait={isPortrait}
           metricsRef={metricsRef}
-          portalRef={htmlPortalRef}
-        >
-          {children}
-        </RedIphone18ProMax>
+          screenElRef={screenElRef}
+        />
       </Canvas>
 
-      {/* Isolated HTML portal container sits strictly above WebGL canvas for responsive touch/click targets */}
-      <div
-        ref={htmlPortalRef}
-        className="pointer-events-none absolute inset-0 z-20 overflow-hidden"
-      />
+      {/* Pixel-Locked LCD Display Layer projected directly from the 4 3D OLED corners */}
+      <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
+        <div
+          ref={screenElRef}
+          style={SCREEN_BASE_STYLE}
+          className={`pointer-events-auto overflow-hidden border border-white/10 bg-[#0b061d] text-white shadow-[inset_0_0_24px_rgba(0,0,0,0.85)] select-none touch-manipulation ${
+            isPortrait
+              ? 'h-[900px] w-[416px] rounded-[44px]'
+              : 'h-[416px] w-[900px] rounded-[44px]'
+          }`}
+        >
+          {/* Dynamic Island Pill (Top Center in Portrait, Left Edge in Landscape) */}
+          {isPortrait ? (
+            <div className="pointer-events-none absolute left-1/2 top-3 z-50 flex h-6 w-24 -translate-x-1/2 flex-row items-center justify-between rounded-full border border-white/15 bg-[#04040a] px-3 shadow-[0_2px_14px_rgba(0,0,0,0.95)]">
+              <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-br from-[#38bdf8]/45 via-[#1d4ed8]/60 to-[#05050c] ring-1 ring-white/20" />
+              <span className="h-1.5 w-1.5 rounded-full bg-[#38bdf8]/35" />
+            </div>
+          ) : (
+            <div className="pointer-events-none absolute left-3 top-1/2 z-50 flex h-24 w-6 -translate-y-1/2 flex-col items-center justify-between rounded-full border border-white/15 bg-[#04040a] py-2.5 shadow-[0_2px_14px_rgba(0,0,0,0.95)]">
+              <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-br from-[#38bdf8]/45 via-[#1d4ed8]/60 to-[#05050c] ring-1 ring-white/20" />
+              <span className="h-1.5 w-1.5 rounded-full bg-[#38bdf8]/35" />
+            </div>
+          )}
+
+          {/* Subtle Glass Specular Sheen Across Display */}
+          <div
+            className="pointer-events-none absolute inset-0 z-40 rounded-[44px]"
+            style={{
+              background:
+                'linear-gradient(128deg, rgba(255,255,255,0.08) 0%, transparent 28%, transparent 74%, rgba(56,189,248,0.05) 100%)'
+            }}
+          />
+
+          {children}
+        </div>
+      </div>
     </div>
   );
 };

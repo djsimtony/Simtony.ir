@@ -1,16 +1,20 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
-import { Html } from '@react-three/drei';
 import type { AudioMetrics } from '../../types/mix';
 
 interface RedIphone18ProMaxProps {
   isPlaying: boolean;
   isPortrait: boolean;
   metricsRef: React.MutableRefObject<AudioMetrics>;
-  portalRef: React.RefObject<HTMLDivElement | null>;
-  children: React.ReactNode;
+  screenElRef: React.RefObject<HTMLDivElement | null>;
 }
+
+const SCREEN_Z = 0.121;
+const PORTRAIT_CSS_W = 416;
+const PORTRAIT_CSS_H = 900;
+const LANDSCAPE_CSS_W = 900;
+const LANDSCAPE_CSS_H = 416;
 
 function createRoundedRectShape(width: number, height: number, radius: number) {
   const shape = new THREE.Shape();
@@ -39,8 +43,8 @@ function createCenteredExtrusion(
   const geom = new THREE.ExtrudeGeometry(shape, {
     depth,
     bevelEnabled: bevel,
-    bevelThickness: bevel ? 0.024 : 0,
-    bevelSize: bevel ? 0.024 : 0,
+    bevelThickness: bevel ? 0.022 : 0,
+    bevelSize: bevel ? 0.022 : 0,
     bevelSegments: bevel ? 8 : 1,
     curveSegments: 48
   });
@@ -72,6 +76,48 @@ function createBrushedTitaniumRoughnessMap(): THREE.DataTexture {
   return tex;
 }
 
+/**
+ * Computes an exact GPU-accelerated CSS matrix3d homography mapping the DOM rectangle
+ * (0,0)-(cssW,cssH) onto the 4 projected viewport pixel corners of the 3D OLED screen.
+ * Eliminates all Drei <Html transform> mobile WebKit perspective/scale drift bugs.
+ */
+function buildScreenHomographyMatrix3d(
+  cssW: number,
+  cssH: number,
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  x3: number,
+  y3: number
+): string | null {
+  const dx1 = x1 - x2;
+  const dx2 = x3 - x2;
+  const dx3 = x0 - x1 + x2 - x3;
+  const dy1 = y1 - y2;
+  const dy2 = y3 - y2;
+  const dy3 = y0 - y1 + y2 - y3;
+
+  const det = dx1 * dy2 - dx2 * dy1;
+  if (Math.abs(det) < 1e-6) return null;
+
+  const h20 = (dx3 * dy2 - dx2 * dy3) / det;
+  const h21 = (dx1 * dy3 - dx3 * dy1) / det;
+
+  const h00 = (x1 - x0 + x1 * h20) / cssW;
+  const h10 = (y1 - y0 + y1 * h20) / cssW;
+  const h01 = (x3 - x0 + x3 * h21) / cssH;
+  const h11 = (y3 - y0 + y3 * h21) / cssH;
+  const h20Scaled = h20 / cssW;
+  const h21Scaled = h21 / cssH;
+
+  const f = (n: number) => (Math.abs(n) < 1e-9 ? '0' : n.toFixed(7));
+
+  return `matrix3d(${f(h00)},${f(h10)},0,${f(h20Scaled)},${f(h01)},${f(h11)},0,${f(h21Scaled)},0,0,1,0,${f(x0)},${f(y0)},0,1)`;
+}
+
 const CAMERA_LENS_OFFSETS: readonly [number, number][] = [
   [-0.22, 0.22],
   [-0.22, -0.22],
@@ -84,31 +130,45 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
   isPlaying,
   isPortrait,
   metricsRef,
-  portalRef,
-  children
+  screenElRef
 }) => {
   const phoneGroupRef = useRef<THREE.Group>(null);
   const backRimLightRef = useRef<THREE.PointLight>(null);
   const backCyanLightRef = useRef<THREE.PointLight>(null);
   const mountTimeRef = useRef<number | null>(null);
+  const projectedOnceRef = useRef(false);
+
+  const cornerTL = useMemo(() => new THREE.Vector3(), []);
+  const cornerTR = useMemo(() => new THREE.Vector3(), []);
+  const cornerBR = useMemo(() => new THREE.Vector3(), []);
+  const cornerBL = useMemo(() => new THREE.Vector3(), []);
+
+  useEffect(() => {
+    if (!projectedOnceRef.current && screenElRef.current) {
+      screenElRef.current.style.opacity = '0';
+    }
+  }, [screenElRef]);
+
+  const oledW = isPortrait ? 2.18 : 4.72;
+  const oledH = isPortrait ? 4.72 : 2.18;
 
   const geometries = useMemo(() => {
     const bodyW = isPortrait ? 2.38 : 4.92;
     const bodyH = isPortrait ? 4.92 : 2.38;
-    const glassW = isPortrait ? 2.22 : 4.76;
-    const glassH = isPortrait ? 4.76 : 2.22;
-    const bezelW = isPortrait ? 2.24 : 4.78;
-    const bezelH = isPortrait ? 4.78 : 2.24;
-    const oledW = isPortrait ? 2.04 : 4.52;
-    const oledH = isPortrait ? 4.52 : 2.04;
+    const glassW = isPortrait ? 2.26 : 4.8;
+    const glassH = isPortrait ? 4.8 : 2.26;
+    const bezelW = isPortrait ? 2.3 : 4.84;
+    const bezelH = isPortrait ? 4.84 : 2.3;
+    const screenW = isPortrait ? 2.18 : 4.72;
+    const screenH = isPortrait ? 4.72 : 2.18;
 
-    const chassis = createCenteredExtrusion(bodyW, bodyH, 0.3, 0.18, true);
-    const backGlass = createCenteredExtrusion(glassW, glassH, 0.25, 0.012, false);
-    const frontBezel = createCenteredExtrusion(bezelW, bezelH, 0.25, 0.014, false);
+    const chassis = createCenteredExtrusion(bodyW, bodyH, 0.31, 0.18, true);
+    const backGlass = createCenteredExtrusion(glassW, glassH, 0.27, 0.012, false);
+    const frontBezel = createCenteredExtrusion(bezelW, bezelH, 0.28, 0.016, false);
     const cameraPlateau = createCenteredExtrusion(0.94, 0.94, 0.19, 0.048, true);
     const oledBacking = new THREE.ShapeGeometry(
-      createRoundedRectShape(oledW, oledH, 0.2),
-      40
+      createRoundedRectShape(screenW, screenH, 0.23),
+      44
     );
 
     return { chassis, backGlass, frontBezel, cameraPlateau, oledBacking };
@@ -204,6 +264,48 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
     const nextScale = THREE.MathUtils.damp(group.scale.x, targetScale, 5.5, dt);
     group.scale.setScalar(nextScale);
 
+    // Synchronize world matrices & project the 4 OLED screen corners directly into DOM pixels
+    group.updateMatrixWorld(true);
+    state.camera.updateMatrixWorld();
+
+    const screenEl = screenElRef.current;
+    const { width: viewW, height: viewH } = state.size;
+    if (screenEl && viewW > 0 && viewH > 0) {
+      const halfW = oledW * 0.5;
+      const halfH = oledH * 0.5;
+
+      cornerTL.set(-halfW, halfH, SCREEN_Z).applyMatrix4(group.matrixWorld).project(state.camera);
+      cornerTR.set(halfW, halfH, SCREEN_Z).applyMatrix4(group.matrixWorld).project(state.camera);
+      cornerBR.set(halfW, -halfH, SCREEN_Z).applyMatrix4(group.matrixWorld).project(state.camera);
+      cornerBL.set(-halfW, -halfH, SCREEN_Z).applyMatrix4(group.matrixWorld).project(state.camera);
+
+      if (cornerTL.z <= 1 && cornerTR.z <= 1 && cornerBR.z <= 1 && cornerBL.z <= 1) {
+        const cssW = isPortrait ? PORTRAIT_CSS_W : LANDSCAPE_CSS_W;
+        const cssH = isPortrait ? PORTRAIT_CSS_H : LANDSCAPE_CSS_H;
+
+        const matrix3d = buildScreenHomographyMatrix3d(
+          cssW,
+          cssH,
+          (cornerTL.x * 0.5 + 0.5) * viewW,
+          (-cornerTL.y * 0.5 + 0.5) * viewH,
+          (cornerTR.x * 0.5 + 0.5) * viewW,
+          (-cornerTR.y * 0.5 + 0.5) * viewH,
+          (cornerBR.x * 0.5 + 0.5) * viewW,
+          (-cornerBR.y * 0.5 + 0.5) * viewH,
+          (cornerBL.x * 0.5 + 0.5) * viewW,
+          (-cornerBL.y * 0.5 + 0.5) * viewH
+        );
+
+        if (matrix3d) {
+          screenEl.style.transform = matrix3d;
+          if (!projectedOnceRef.current) {
+            screenEl.style.opacity = '1';
+            projectedOnceRef.current = true;
+          }
+        }
+      }
+    }
+
     // Audio-reactive rim lights catching the Matte Deep Purple Titanium edges
     if (backRimLightRef.current) {
       backRimLightRef.current.intensity =
@@ -216,8 +318,8 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
   });
 
   const plateauPosition: [number, number, number] = isPortrait
-    ? [-0.45, 1.62, -0.135]
-    : [-1.62, 0.45, -0.135];
+    ? [-0.45, 1.62, -0.133]
+    : [-1.62, 0.45, -0.133];
 
   return (
     <>
@@ -282,7 +384,7 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
         )}
 
         {/* Rear Matte Deep Purple Frosted Glass Back */}
-        <mesh geometry={geometries.backGlass} position={[0, 0, -0.114]}>
+        <mesh geometry={geometries.backGlass} position={[0, 0, -0.112]}>
           <meshStandardMaterial color="#1b1028" metalness={0.08} roughness={0.82} />
         </mesh>
 
@@ -339,30 +441,30 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
         {isPortrait ? (
           <>
             {/* Portrait Left Rail: Action + Volume Up/Down */}
-            <mesh position={[-1.224, 1.15, 0]}>
+            <mesh position={[-1.222, 1.15, 0]}>
               <boxGeometry args={[0.026, 0.18, 0.064]} />
               <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
             </mesh>
-            <mesh position={[-1.224, 0.72, 0]}>
+            <mesh position={[-1.222, 0.72, 0]}>
               <boxGeometry args={[0.026, 0.32, 0.064]} />
               <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
             </mesh>
-            <mesh position={[-1.224, 0.3, 0]}>
+            <mesh position={[-1.222, 0.3, 0]}>
               <boxGeometry args={[0.026, 0.32, 0.064]} />
               <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
             </mesh>
             {/* Portrait Right Rail: Power + Camera Control */}
-            <mesh position={[1.224, 0.55, 0]}>
+            <mesh position={[1.222, 0.55, 0]}>
               <boxGeometry args={[0.026, 0.48, 0.064]} />
               <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
             </mesh>
-            <mesh position={[1.219, -0.92, 0]}>
+            <mesh position={[1.217, -0.92, 0]}>
               <boxGeometry args={[0.018, 0.36, 0.06]} />
               <meshStandardMaterial color="#1d132b" metalness={0.35} roughness={0.48} />
             </mesh>
             {/* Portrait Bottom Edge: USB-C + Speaker Grilles */}
             <mesh
-              position={[0, -2.482, 0]}
+              position={[0, -2.48, 0]}
               rotation={[0, 0, Math.PI / 2]}
               scale={[0.3, 1, 0.7]}
             >
@@ -370,7 +472,7 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
               <meshStandardMaterial color="#09090f" metalness={0.55} roughness={0.38} />
             </mesh>
             {SPEAKER_DOTS.map((xOff, idx) => (
-              <mesh key={idx} position={[xOff, -2.486, 0]}>
+              <mesh key={idx} position={[xOff, -2.484, 0]}>
                 <cylinderGeometry args={[0.014, 0.014, 0.01, 14]} />
                 <meshStandardMaterial color="#09090f" />
               </mesh>
@@ -379,34 +481,34 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
         ) : (
           <>
             {/* Landscape Top Rail: Action + Volume Up/Down */}
-            <mesh position={[-1.15, 1.224, 0]}>
+            <mesh position={[-1.15, 1.222, 0]}>
               <boxGeometry args={[0.18, 0.026, 0.064]} />
               <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
             </mesh>
-            <mesh position={[-0.72, 1.224, 0]}>
+            <mesh position={[-0.72, 1.222, 0]}>
               <boxGeometry args={[0.32, 0.026, 0.064]} />
               <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
             </mesh>
-            <mesh position={[-0.3, 1.224, 0]}>
+            <mesh position={[-0.3, 1.222, 0]}>
               <boxGeometry args={[0.32, 0.026, 0.064]} />
               <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
             </mesh>
             {/* Landscape Bottom Rail: Power + Camera Control */}
-            <mesh position={[-0.55, -1.224, 0]}>
+            <mesh position={[-0.55, -1.222, 0]}>
               <boxGeometry args={[0.48, 0.026, 0.064]} />
               <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
             </mesh>
-            <mesh position={[0.92, -1.219, 0]}>
+            <mesh position={[0.92, -1.217, 0]}>
               <boxGeometry args={[0.36, 0.018, 0.06]} />
               <meshStandardMaterial color="#1d132b" metalness={0.35} roughness={0.48} />
             </mesh>
             {/* Landscape Right Edge: Flush USB-C Port & Speaker Micro-Grilles */}
-            <mesh position={[2.482, 0, 0]} scale={[0.3, 1, 0.7]}>
+            <mesh position={[2.48, 0, 0]} scale={[0.3, 1, 0.7]}>
               <capsuleGeometry args={[0.032, 0.2, 8, 16]} />
               <meshStandardMaterial color="#09090f" metalness={0.55} roughness={0.38} />
             </mesh>
             {SPEAKER_DOTS.map((yOff, idx) => (
-              <mesh key={idx} position={[2.486, yOff, 0]} rotation={[0, 0, Math.PI / 2]}>
+              <mesh key={idx} position={[2.484, yOff, 0]} rotation={[0, 0, Math.PI / 2]}>
                 <cylinderGeometry args={[0.014, 0.014, 0.01, 14]} />
                 <meshStandardMaterial color="#09090f" />
               </mesh>
@@ -414,8 +516,8 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
           </>
         )}
 
-        {/* Front Obsidian Ceramic Shield Bezel */}
-        <mesh geometry={geometries.frontBezel} position={[0, 0, 0.114]}>
+        {/* Front Obsidian Ceramic Shield Bezel (tight ultra-thin Pro Max rim) */}
+        <mesh geometry={geometries.frontBezel} position={[0, 0, 0.112]}>
           <meshStandardMaterial
             color="#05050a"
             metalness={0.32}
@@ -424,53 +526,10 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
           />
         </mesh>
 
-        {/* OLED Display Backing Plane */}
-        <mesh geometry={geometries.oledBacking} position={[0, 0, 0.121]}>
+        {/* OLED Display Backing Plane (exact match to DOM LCD corners) */}
+        <mesh geometry={geometries.oledBacking} position={[0, 0, 0.1205]}>
           <meshBasicMaterial color="#090418" />
         </mesh>
-
-        {/* Interactive Display Plane (Portrait 405x880 on mobile, Landscape 900x405 on desktop) */}
-        <Html
-          transform
-          distanceFactor={2}
-          portal={portalRef as React.MutableRefObject<HTMLElement>}
-          position={[0, 0, 0.124]}
-          zIndexRange={[100, 10]}
-        >
-          <div
-            className={`pointer-events-auto relative overflow-hidden border border-white/10 bg-[#0b061d] text-white shadow-[inset_0_0_24px_rgba(0,0,0,0.85)] select-none touch-manipulation ${
-              isPortrait
-                ? 'h-[880px] w-[405px] rounded-[42px]'
-                : 'h-[405px] w-[900px] rounded-[38px]'
-            }`}
-          >
-            {/* Dynamic Island Pill (Top Center in Portrait, Left Edge in Landscape) */}
-            {isPortrait ? (
-              <div className="pointer-events-none absolute left-1/2 top-3 z-50 flex h-6 w-24 -translate-x-1/2 flex-row items-center justify-between rounded-full border border-white/15 bg-[#04040a] px-3 shadow-[0_2px_14px_rgba(0,0,0,0.95)]">
-                <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-br from-[#38bdf8]/45 via-[#1d4ed8]/60 to-[#05050c] ring-1 ring-white/20" />
-                <span className="h-1.5 w-1.5 rounded-full bg-[#38bdf8]/35" />
-              </div>
-            ) : (
-              <div className="pointer-events-none absolute left-3 top-1/2 z-50 flex h-24 w-6 -translate-y-1/2 flex-col items-center justify-between rounded-full border border-white/15 bg-[#04040a] py-2.5 shadow-[0_2px_14px_rgba(0,0,0,0.95)]">
-                <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-br from-[#38bdf8]/45 via-[#1d4ed8]/60 to-[#05050c] ring-1 ring-white/20" />
-                <span className="h-1.5 w-1.5 rounded-full bg-[#38bdf8]/35" />
-              </div>
-            )}
-
-            {/* Subtle Glass Specular Sheen Across Display */}
-            <div
-              className={`pointer-events-none absolute inset-0 z-40 ${
-                isPortrait ? 'rounded-[42px]' : 'rounded-[38px]'
-              }`}
-              style={{
-                background:
-                  'linear-gradient(128deg, rgba(255,255,255,0.08) 0%, transparent 28%, transparent 74%, rgba(56,189,248,0.05) 100%)'
-              }}
-            />
-
-            {children}
-          </div>
-        </Html>
       </group>
     </>
   );
