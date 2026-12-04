@@ -5,18 +5,20 @@ import {
   RotateCcw,
   RotateCw,
   Download,
-  Sparkles,
   Sun
 } from 'lucide-react';
 import { MIX_META } from '../../data/episodes';
-import type { AudioMetrics, Episode } from '../../types/mix';
+import type { AudioMetrics, Episode, MediaMode } from '../../types/mix';
 import { AudioVisualizer } from './AudioVisualizer';
 import { EpisodeList } from './EpisodeList';
 import { VolumePopover } from './VolumePopover';
+import { PlayerTopBar } from './PlayerTopBar';
 
 interface MusicPlayerUIProps {
   episodes: Episode[];
   activeEpisode: Episode;
+  mode: MediaMode;
+  videoCount: number;
   isPlaying: boolean;
   isLiveAudio: boolean;
   audioMissingFallback: boolean;
@@ -31,6 +33,7 @@ interface MusicPlayerUIProps {
   onVolumeChange: (val: number) => void;
   onToggleMute: () => void;
   onSelectEpisode: (ep: Episode) => void;
+  onModeChange: (mode: MediaMode) => void;
   onReplayBoot: () => void;
 }
 
@@ -44,6 +47,8 @@ function formatTime(sec: number): string {
 export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
   episodes,
   activeEpisode,
+  mode,
+  videoCount,
   isPlaying,
   isLiveAudio,
   audioMissingFallback,
@@ -58,6 +63,7 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
   onVolumeChange,
   onToggleMute,
   onSelectEpisode,
+  onModeChange,
   onReplayBoot
 }) => {
   const [coverError, setCoverError] = useState(false);
@@ -73,36 +79,13 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
           'radial-gradient(circle at 16% 18%, rgba(168,85,247,0.24) 0%, rgba(36,13,82,0.58) 42%, rgba(9,5,24,0.98) 100%)'
       }}
     >
-      {/* Top Status Bar */}
-      <div className="mb-3 flex items-center justify-between">
-        <div className="flex items-center gap-2 text-xs">
-          <span className="font-[family-name:var(--font-display)] font-bold tracking-[0.22em] text-white">
-            {MIX_META.title}
-          </span>
-          <span className="text-white/35" aria-hidden="true">
-            ·
-          </span>
-          <span className="font-semibold tracking-[0.18em] text-[#38bdf8]">
-            {MIX_META.artist}
-          </span>
-          <span className="text-white/35" aria-hidden="true">
-            ·
-          </span>
-          <span className="text-[11px] font-medium text-white/60">
-            {MIX_META.edition}
-          </span>
-        </div>
-
-        <button
-          type="button"
-          onClick={onReplayBoot}
-          title="Replay Boot Logo Shine"
-          className="liquid-glass-subtle flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-[10px] font-medium text-white/85 transition hover:border-white/35 hover:text-white focus-visible:outline-2 focus-visible:outline-[#38bdf8]"
-        >
-          <Sparkles className="h-3 w-3 text-[#c084fc]" />
-          <span>Intro</span>
-        </button>
-      </div>
+      {/* Top Status & Mode Selector Bar */}
+      <PlayerTopBar
+        mode={mode}
+        onModeChange={onModeChange}
+        onReplayBoot={onReplayBoot}
+        videoCount={videoCount}
+      />
 
       {/* Main Landscape Split Grid */}
       <div className="grid min-h-0 flex-1 grid-cols-12 gap-4">

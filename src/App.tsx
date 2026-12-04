@@ -1,15 +1,24 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { EPISODES, MIX_META } from './data/episodes';
-import type { Episode } from './types/mix';
+import type { Episode, MediaMode, YouTubeVideoItem } from './types/mix';
 import { useAudioReactive } from './hooks/useAudioReactive';
 import { AmbientGlow } from './components/stage/AmbientGlow';
 import { PhoneScene } from './components/stage/PhoneScene';
+import { SocialDock } from './components/stage/SocialDock';
 import { LogoBootScreen } from './components/player/LogoBootScreen';
 import { MusicPlayerUI } from './components/player/MusicPlayerUI';
+import { VideoPlayerUI } from './components/player/VideoPlayerUI';
+import {
+  fetchDjsimtonyVideos,
+  INITIAL_YOUTUBE_VIDEOS
+} from './services/youtubeFeed';
+
+const VIDEO_REFRESH_INTERVAL_MS = 180_000;
 
 export function App() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
+  const [mediaMode, setMediaMode] = useState<MediaMode>('music');
   const [activeEpisode, setActiveEpisode] = useState<Episode>(EPISODES[0]);
   const [isPlaying, setIsPlaying] = useState(false);
   const [audioMissingFallback, setAudioMissingFallback] = useState(false);
@@ -19,13 +28,50 @@ export function App() {
   const [isMuted, setIsMuted] = useState(false);
   const [showBootScreen, setShowBootScreen] = useState(true);
 
+  const [youtubeVideos, setYoutubeVideos] = useState<YouTubeVideoItem[]>(
+    INITIAL_YOUTUBE_VIDEOS
+  );
+  const [activeVideo, setActiveVideo] = useState<YouTubeVideoItem>(
+    INITIAL_YOUTUBE_VIDEOS[0]
+  );
+  const [isSyncingVideos, setIsSyncingVideos] = useState(false);
+  const [videoSyncError, setVideoSyncError] = useState<string | null>(null);
+
   const { metricsRef, isLiveAudio, ensureAudioGraph } = useAudioReactive({
     audioRef,
     isPlaying,
     barCount: 28
   });
 
-  // Boot & metallic shine sequence -> smoothly transition to Music Player App
+  const syncYouTubeChannel = useCallback(async (forceRefresh = false) => {
+    setIsSyncingVideos(true);
+    setVideoSyncError(null);
+    try {
+      const videos = await fetchDjsimtonyVideos(forceRefresh);
+      if (videos.length > 0) {
+        setYoutubeVideos(videos);
+        setActiveVideo((prev) => {
+          const updatedMatch = videos.find((v) => v.id === prev.id);
+          return updatedMatch ?? videos[0];
+        });
+      }
+    } catch {
+      setVideoSyncError('Showing cached channel feed');
+    } finally {
+      setIsSyncingVideos(false);
+    }
+  }, []);
+
+  // Automatically sync @DJSIMTONY YouTube videos & Shorts on load and periodically
+  useEffect(() => {
+    void syncYouTubeChannel(false);
+    const interval = window.setInterval(() => {
+      void syncYouTubeChannel(false);
+    }, VIDEO_REFRESH_INTERVAL_MS);
+    return () => window.clearInterval(interval);
+  }, [syncYouTubeChannel]);
+
+  // Boot & metallic shine sequence -> smoothly transition to Music/Video screen
   useEffect(() => {
     if (!showBootScreen) return;
     const timer = window.setTimeout(() => {
@@ -49,6 +95,28 @@ export function App() {
     }, 500);
     return () => window.clearInterval(interval);
   }, [isPlaying, audioMissingFallback]);
+
+  const handleModeChange = useCallback(
+    (nextMode: MediaMode) => {
+      if (nextMode === 'video' && isPlaying) {
+        audioRef.current?.pause();
+        setIsPlaying(false);
+      }
+      setMediaMode(nextMode);
+    },
+    [isPlaying]
+  );
+
+  const handleSelectVideo = useCallback(
+    (video: YouTubeVideoItem) => {
+      if (isPlaying) {
+        audioRef.current?.pause();
+        setIsPlaying(false);
+      }
+      setActiveVideo(video);
+    },
+    [isPlaying]
+  );
 
   const handleTogglePlay = useCallback(async () => {
     const audio = audioRef.current;
@@ -162,27 +230,47 @@ export function App() {
             visible={showBootScreen}
             onSkip={() => setShowBootScreen(false)}
           />
-          <MusicPlayerUI
-            episodes={EPISODES}
-            activeEpisode={activeEpisode}
-            isPlaying={isPlaying}
-            isLiveAudio={isLiveAudio}
-            audioMissingFallback={audioMissingFallback}
-            currentTime={currentTime}
-            duration={duration}
-            volume={volume}
-            isMuted={isMuted}
-            metricsRef={metricsRef}
-            onTogglePlay={handleTogglePlay}
-            onSeek={handleSeek}
-            onSkip={handleSkip}
-            onVolumeChange={handleVolumeChange}
-            onToggleMute={handleToggleMute}
-            onSelectEpisode={handleSelectEpisode}
-            onReplayBoot={() => setShowBootScreen(true)}
-          />
+          {mediaMode === 'music' ? (
+            <MusicPlayerUI
+              episodes={EPISODES}
+              activeEpisode={activeEpisode}
+              mode={mediaMode}
+              videoCount={youtubeVideos.length}
+              isPlaying={isPlaying}
+              isLiveAudio={isLiveAudio}
+              audioMissingFallback={audioMissingFallback}
+              currentTime={currentTime}
+              duration={duration}
+              volume={volume}
+              isMuted={isMuted}
+              metricsRef={metricsRef}
+              onTogglePlay={handleTogglePlay}
+              onSeek={handleSeek}
+              onSkip={handleSkip}
+              onVolumeChange={handleVolumeChange}
+              onToggleMute={handleToggleMute}
+              onSelectEpisode={handleSelectEpisode}
+              onModeChange={handleModeChange}
+              onReplayBoot={() => setShowBootScreen(true)}
+            />
+          ) : (
+            <VideoPlayerUI
+              videos={youtubeVideos}
+              activeVideo={activeVideo}
+              isSyncing={isSyncingVideos}
+              syncError={videoSyncError}
+              mode={mediaMode}
+              onModeChange={handleModeChange}
+              onSelectVideo={handleSelectVideo}
+              onRefreshVideos={() => void syncYouTubeChannel(true)}
+              onReplayBoot={() => setShowBootScreen(true)}
+            />
+          )}
         </div>
       </PhoneScene>
+
+      {/* Social Links Dock Below the 3D Phone */}
+      <SocialDock />
     </main>
   );
 }

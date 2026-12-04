@@ -1,3 +1,5 @@
+export type MediaMode = 'music' | 'video';
+
 export interface Episode {
   id: string;
   partNumber: string;
@@ -17,4 +19,15 @@ export interface AudioMetrics {
   treble: number;
   energy: number;
   bins: number[];
+}
+
+export interface YouTubeVideoItem {
+  id: string;
+  title: string;
+  description: string;
+  publishedAt: string;
+  thumbnailUrl: string;
+  watchUrl: string;
+  embedUrl: string;
+  isShort: boolean;
 }
