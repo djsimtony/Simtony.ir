@@ -79,7 +79,7 @@ export const SocialDock: React.FC = () => {
   return (
     <nav
       aria-label="DJSIMTONY Social Channels"
-      className="pointer-events-none fixed bottom-5 left-1/2 z-20 flex -translate-x-1/2 items-center gap-2.5 px-3"
+      className="pointer-events-none fixed bottom-3 left-1/2 z-30 flex -translate-x-1/2 items-center gap-2 px-3 sm:bottom-5 sm:gap-2.5"
     >
       {SOCIAL_LINKS.map((item) => (
         <a
@@ -88,7 +88,7 @@ export const SocialDock: React.FC = () => {
           target="_blank"
           rel="noopener noreferrer"
           title={`${item.label} (${item.handle})`}
-          className={`stage-glass-surface pointer-events-auto flex shrink-0 items-center gap-2 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold text-white/90 transition duration-200 hover:-translate-y-0.5 hover:text-white focus-visible:outline-2 focus-visible:outline-[#38bdf8] ${item.accentClass}`}
+          className={`stage-glass-surface pointer-events-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-[11px] font-semibold text-white/90 transition duration-200 touch-manipulation hover:-translate-y-0.5 hover:text-white focus-visible:outline-2 focus-visible:outline-[#38bdf8] sm:gap-2 sm:px-3.5 sm:text-xs ${item.accentClass}`}
         >
           <span className={item.iconColorClass}>
             <SocialBrandIcon id={item.id} />

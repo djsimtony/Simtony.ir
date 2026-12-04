@@ -6,6 +6,7 @@ import type { AudioMetrics } from '../../types/mix';
 
 interface RedIphone18ProMaxProps {
   isPlaying: boolean;
+  isPortrait: boolean;
   metricsRef: React.MutableRefObject<AudioMetrics>;
   portalRef: React.RefObject<HTMLDivElement | null>;
   children: React.ReactNode;
@@ -52,7 +53,6 @@ function createBrushedTitaniumRoughnessMap(): THREE.DataTexture {
   const size = 128;
   const data = new Uint8Array(size * size * 4);
   for (let y = 0; y < size; y++) {
-    // Fine horizontal brushed grain
     const streak = Math.sin(y * 1.73) * 8 + Math.cos(y * 4.19) * 5;
     for (let x = 0; x < size; x++) {
       const micro = ((x * 37 + y * 17) % 13) - 6;
@@ -82,6 +82,7 @@ const SPEAKER_DOTS = [-0.62, -0.54, -0.46, -0.38, 0.38, 0.46, 0.54, 0.62];
 
 export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
   isPlaying,
+  isPortrait,
   metricsRef,
   portalRef,
   children
@@ -92,17 +93,26 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
   const mountTimeRef = useRef<number | null>(null);
 
   const geometries = useMemo(() => {
-    const chassis = createCenteredExtrusion(4.92, 2.38, 0.3, 0.18, true);
-    const backGlass = createCenteredExtrusion(4.76, 2.22, 0.25, 0.012, false);
-    const frontBezel = createCenteredExtrusion(4.78, 2.24, 0.25, 0.014, false);
+    const bodyW = isPortrait ? 2.38 : 4.92;
+    const bodyH = isPortrait ? 4.92 : 2.38;
+    const glassW = isPortrait ? 2.22 : 4.76;
+    const glassH = isPortrait ? 4.76 : 2.22;
+    const bezelW = isPortrait ? 2.24 : 4.78;
+    const bezelH = isPortrait ? 4.78 : 2.24;
+    const oledW = isPortrait ? 2.04 : 4.52;
+    const oledH = isPortrait ? 4.52 : 2.04;
+
+    const chassis = createCenteredExtrusion(bodyW, bodyH, 0.3, 0.18, true);
+    const backGlass = createCenteredExtrusion(glassW, glassH, 0.25, 0.012, false);
+    const frontBezel = createCenteredExtrusion(bezelW, bezelH, 0.25, 0.014, false);
     const cameraPlateau = createCenteredExtrusion(0.94, 0.94, 0.19, 0.048, true);
     const oledBacking = new THREE.ShapeGeometry(
-      createRoundedRectShape(4.52, 2.04, 0.2),
+      createRoundedRectShape(oledW, oledH, 0.2),
       40
     );
 
     return { chassis, backGlass, frontBezel, cameraPlateau, oledBacking };
-  }, []);
+  }, [isPortrait]);
 
   const brushedRoughnessMap = useMemo(() => createBrushedTitaniumRoughnessMap(), []);
 
@@ -113,9 +123,14 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
       geometries.frontBezel.dispose();
       geometries.cameraPlateau.dispose();
       geometries.oledBacking.dispose();
+    };
+  }, [geometries]);
+
+  useEffect(() => {
+    return () => {
       brushedRoughnessMap.dispose();
     };
-  }, [brushedRoughnessMap, geometries]);
+  }, [brushedRoughnessMap]);
 
   useFrame((state, delta) => {
     const group = phoneGroupRef.current;
@@ -127,27 +142,30 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
     }
     const elapsedSec = (performance.now() - mountTimeRef.current) * 0.001;
 
-    // Smooth cubic ease-out entrance choreography settling into landscape orientation in 2.0s
-    const rawT = Math.min(1, elapsedSec / 2.0);
+    // Smooth cubic ease-out entrance choreography settling cleanly into portrait (mobile) or landscape (desktop)
+    const rawT = Math.min(1, elapsedSec / 1.85);
     const ease = 1 - Math.pow(1 - rawT, 3);
 
-    const startPosY = -0.34;
-    const startPosZ = -1.5;
-    const startRotX = 0.44;
-    const startRotY = -0.82;
-    const startRotZ = 0.2;
+    const startPosY = -0.3;
+    const startPosZ = -1.4;
+    const startRotX = 0.4;
+    const startRotY = -0.75;
+    const startRotZ = isPortrait ? -0.18 : 0.18;
 
     const { bass, mid, energy } = metricsRef.current;
     const time = state.clock.elapsedTime;
 
-    // Close showcase proximity (+1.35) when idle, pulling back in Z-space (-1.15) during playback to reveal reactive bloom & shimmering particles
+    // Close showcase proximity (+1.35) when idle, pulling smoothly back (-1.15) on playback
     const targetZ = isPlaying ? -1.15 : 1.35;
     const floatY = isPlaying
       ? Math.sin(time * 1.25) * 0.042
-      : Math.sin(time * 0.8) * 0.012;
+      : isPortrait
+        ? 0
+        : Math.sin(time * 0.8) * 0.012;
 
-    const pointerX = state.pointer.x;
-    const pointerY = state.pointer.y;
+    // Lock idle pointer-hover tilt in mobile portrait so touch targets remain rock-solid under fingertips
+    const pointerX = isPortrait ? 0 : state.pointer.x;
+    const pointerY = isPortrait ? 0 : state.pointer.y;
 
     const settledRotX =
       -pointerY * 0.055 +
@@ -166,19 +184,19 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
     group.rotation.x = THREE.MathUtils.damp(
       group.rotation.x,
       THREE.MathUtils.lerp(startRotX, settledRotX, ease),
-      5.2,
+      5.4,
       dt
     );
     group.rotation.y = THREE.MathUtils.damp(
       group.rotation.y,
       THREE.MathUtils.lerp(startRotY, settledRotY, ease),
-      5.2,
+      5.4,
       dt
     );
     group.rotation.z = THREE.MathUtils.damp(
       group.rotation.z,
       THREE.MathUtils.lerp(startRotZ, settledRotZ, ease),
-      5.2,
+      5.4,
       dt
     );
 
@@ -196,6 +214,10 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
         (isPlaying ? 4.4 : 1.6) + mid * 6.5 + energy * 3.0;
     }
   });
+
+  const plateauPosition: [number, number, number] = isPortrait
+    ? [-0.45, 1.62, -0.135]
+    : [-1.62, 0.45, -0.135];
 
   return (
     <>
@@ -217,8 +239,8 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
 
       <group
         ref={phoneGroupRef}
-        position={[0, -0.34, -1.5]}
-        rotation={[0.44, -0.82, 0.2]}
+        position={[0, -0.3, -1.4]}
+        rotation={[0.4, -0.75, isPortrait ? -0.18 : 0.18]}
         scale={0.88}
       >
         {/* iPhone 18 Pro Max Dark Matte Deep Purple Brushed Titanium Chassis */}
@@ -232,31 +254,40 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
           />
         </mesh>
 
-        {/* Subtle Recessed Antenna Bands on Top & Bottom Titanium Rails */}
-        {[-1.92, 1.92].map((xBand, idx) => (
-          <React.Fragment key={idx}>
-            <mesh position={[xBand, 1.21, 0]}>
-              <boxGeometry args={[0.04, 0.008, 0.16]} />
-              <meshStandardMaterial color="#181024" metalness={0.15} roughness={0.6} />
-            </mesh>
-            <mesh position={[xBand, -1.21, 0]}>
-              <boxGeometry args={[0.04, 0.008, 0.16]} />
-              <meshStandardMaterial color="#181024" metalness={0.15} roughness={0.6} />
-            </mesh>
-          </React.Fragment>
-        ))}
+        {/* Subtle Recessed Antenna Bands */}
+        {[-1.92, 1.92].map((offset, idx) =>
+          isPortrait ? (
+            <React.Fragment key={idx}>
+              <mesh position={[1.21, offset, 0]}>
+                <boxGeometry args={[0.008, 0.04, 0.16]} />
+                <meshStandardMaterial color="#181024" metalness={0.15} roughness={0.6} />
+              </mesh>
+              <mesh position={[-1.21, offset, 0]}>
+                <boxGeometry args={[0.008, 0.04, 0.16]} />
+                <meshStandardMaterial color="#181024" metalness={0.15} roughness={0.6} />
+              </mesh>
+            </React.Fragment>
+          ) : (
+            <React.Fragment key={idx}>
+              <mesh position={[offset, 1.21, 0]}>
+                <boxGeometry args={[0.04, 0.008, 0.16]} />
+                <meshStandardMaterial color="#181024" metalness={0.15} roughness={0.6} />
+              </mesh>
+              <mesh position={[offset, -1.21, 0]}>
+                <boxGeometry args={[0.04, 0.008, 0.16]} />
+                <meshStandardMaterial color="#181024" metalness={0.15} roughness={0.6} />
+              </mesh>
+            </React.Fragment>
+          )
+        )}
 
         {/* Rear Matte Deep Purple Frosted Glass Back */}
         <mesh geometry={geometries.backGlass} position={[0, 0, -0.114]}>
-          <meshStandardMaterial
-            color="#1b1028"
-            metalness={0.08}
-            roughness={0.82}
-          />
+          <meshStandardMaterial color="#1b1028" metalness={0.08} roughness={0.82} />
         </mesh>
 
         {/* Rear Pro Max Triple-Camera Plateau (Machined Optics & AR Sapphire Glass) */}
-        <group position={[-1.62, 0.45, -0.135]}>
+        <group position={plateauPosition}>
           <mesh geometry={geometries.cameraPlateau}>
             <meshStandardMaterial
               color="#241634"
@@ -267,21 +298,14 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
           </mesh>
           {CAMERA_LENS_OFFSETS.map(([cx, cy], idx) => (
             <group key={idx} position={[cx, cy, -0.036]}>
-              {/* Outer Titanium Camera Collar */}
               <mesh rotation={[Math.PI / 2, 0, 0]}>
                 <cylinderGeometry args={[0.174, 0.178, 0.042, 40]} />
-                <meshStandardMaterial
-                  color="#3e2b58"
-                  metalness={0.55}
-                  roughness={0.42}
-                />
+                <meshStandardMaterial color="#3e2b58" metalness={0.55} roughness={0.42} />
               </mesh>
-              {/* Stepped Matte Inner Barrel */}
               <mesh position={[0, 0, -0.012]} rotation={[Math.PI / 2, 0, 0]}>
                 <cylinderGeometry args={[0.145, 0.145, 0.025, 36]} />
                 <meshStandardMaterial color="#090712" metalness={0.2} roughness={0.75} />
               </mesh>
-              {/* Sapphire Lens Element with Violet-Indigo AR Optical Sheen */}
               <mesh position={[0, 0, -0.024]} rotation={[Math.PI / 2, 0, 0]}>
                 <cylinderGeometry args={[0.115, 0.115, 0.012, 32]} />
                 <meshStandardMaterial
@@ -291,14 +315,12 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
                   envMapIntensity={2.3}
                 />
               </mesh>
-              {/* Inner Optical Aperture Dot */}
               <mesh position={[0, 0, -0.028]} rotation={[Math.PI / 2, 0, 0]}>
                 <cylinderGeometry args={[0.042, 0.042, 0.008, 24]} />
                 <meshStandardMaterial color="#030308" metalness={0.6} roughness={0.08} />
               </mesh>
             </group>
           ))}
-          {/* TrueTone Flash Collar & Warm Diffuser */}
           <mesh position={[0.2, 0.24, -0.028]} rotation={[Math.PI / 2, 0, 0]}>
             <cylinderGeometry args={[0.072, 0.072, 0.01, 28]} />
             <meshStandardMaterial color="#36254b" metalness={0.5} roughness={0.45} />
@@ -307,48 +329,90 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
             <cylinderGeometry args={[0.058, 0.058, 0.012, 24]} />
             <meshStandardMaterial color="#fef3c7" emissive="#fde68a" emissiveIntensity={0.22} />
           </mesh>
-          {/* LiDAR Optical Scanner */}
           <mesh position={[0.2, -0.24, -0.03]} rotation={[Math.PI / 2, 0, 0]}>
             <cylinderGeometry args={[0.062, 0.062, 0.014, 24]} />
             <meshStandardMaterial color="#09090f" metalness={0.55} roughness={0.15} />
           </mesh>
         </group>
 
-        {/* Precision Hardware Buttons along Top & Bottom Landscape Edges */}
-        <mesh position={[-1.15, 1.224, 0]}>
-          <boxGeometry args={[0.18, 0.026, 0.064]} />
-          <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
-        </mesh>
-        <mesh position={[-0.72, 1.224, 0]}>
-          <boxGeometry args={[0.32, 0.026, 0.064]} />
-          <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
-        </mesh>
-        <mesh position={[-0.3, 1.224, 0]}>
-          <boxGeometry args={[0.32, 0.026, 0.064]} />
-          <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
-        </mesh>
-
-        {/* Side / Power Button & Camera Control Pill (Bottom Landscape Edge) */}
-        <mesh position={[-0.55, -1.224, 0]}>
-          <boxGeometry args={[0.48, 0.026, 0.064]} />
-          <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
-        </mesh>
-        <mesh position={[0.92, -1.219, 0]}>
-          <boxGeometry args={[0.36, 0.018, 0.06]} />
-          <meshStandardMaterial color="#1d132b" metalness={0.35} roughness={0.48} />
-        </mesh>
-
-        {/* Right Landscape Edge: Flush USB-C Port & Speaker Micro-Grilles */}
-        <mesh position={[2.482, 0, 0]} scale={[0.3, 1, 0.7]}>
-          <capsuleGeometry args={[0.032, 0.2, 8, 16]} />
-          <meshStandardMaterial color="#09090f" metalness={0.55} roughness={0.38} />
-        </mesh>
-        {SPEAKER_DOTS.map((yOff, idx) => (
-          <mesh key={idx} position={[2.486, yOff, 0]} rotation={[0, 0, Math.PI / 2]}>
-            <cylinderGeometry args={[0.014, 0.014, 0.01, 14]} />
-            <meshStandardMaterial color="#09090f" />
-          </mesh>
-        ))}
+        {/* Precision Hardware Buttons & USB-C / Speakers */}
+        {isPortrait ? (
+          <>
+            {/* Portrait Left Rail: Action + Volume Up/Down */}
+            <mesh position={[-1.224, 1.15, 0]}>
+              <boxGeometry args={[0.026, 0.18, 0.064]} />
+              <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
+            </mesh>
+            <mesh position={[-1.224, 0.72, 0]}>
+              <boxGeometry args={[0.026, 0.32, 0.064]} />
+              <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
+            </mesh>
+            <mesh position={[-1.224, 0.3, 0]}>
+              <boxGeometry args={[0.026, 0.32, 0.064]} />
+              <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
+            </mesh>
+            {/* Portrait Right Rail: Power + Camera Control */}
+            <mesh position={[1.224, 0.55, 0]}>
+              <boxGeometry args={[0.026, 0.48, 0.064]} />
+              <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
+            </mesh>
+            <mesh position={[1.219, -0.92, 0]}>
+              <boxGeometry args={[0.018, 0.36, 0.06]} />
+              <meshStandardMaterial color="#1d132b" metalness={0.35} roughness={0.48} />
+            </mesh>
+            {/* Portrait Bottom Edge: USB-C + Speaker Grilles */}
+            <mesh
+              position={[0, -2.482, 0]}
+              rotation={[0, 0, Math.PI / 2]}
+              scale={[0.3, 1, 0.7]}
+            >
+              <capsuleGeometry args={[0.032, 0.2, 8, 16]} />
+              <meshStandardMaterial color="#09090f" metalness={0.55} roughness={0.38} />
+            </mesh>
+            {SPEAKER_DOTS.map((xOff, idx) => (
+              <mesh key={idx} position={[xOff, -2.486, 0]}>
+                <cylinderGeometry args={[0.014, 0.014, 0.01, 14]} />
+                <meshStandardMaterial color="#09090f" />
+              </mesh>
+            ))}
+          </>
+        ) : (
+          <>
+            {/* Landscape Top Rail: Action + Volume Up/Down */}
+            <mesh position={[-1.15, 1.224, 0]}>
+              <boxGeometry args={[0.18, 0.026, 0.064]} />
+              <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
+            </mesh>
+            <mesh position={[-0.72, 1.224, 0]}>
+              <boxGeometry args={[0.32, 0.026, 0.064]} />
+              <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
+            </mesh>
+            <mesh position={[-0.3, 1.224, 0]}>
+              <boxGeometry args={[0.32, 0.026, 0.064]} />
+              <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
+            </mesh>
+            {/* Landscape Bottom Rail: Power + Camera Control */}
+            <mesh position={[-0.55, -1.224, 0]}>
+              <boxGeometry args={[0.48, 0.026, 0.064]} />
+              <meshStandardMaterial color="#3a2852" metalness={0.48} roughness={0.54} />
+            </mesh>
+            <mesh position={[0.92, -1.219, 0]}>
+              <boxGeometry args={[0.36, 0.018, 0.06]} />
+              <meshStandardMaterial color="#1d132b" metalness={0.35} roughness={0.48} />
+            </mesh>
+            {/* Landscape Right Edge: Flush USB-C Port & Speaker Micro-Grilles */}
+            <mesh position={[2.482, 0, 0]} scale={[0.3, 1, 0.7]}>
+              <capsuleGeometry args={[0.032, 0.2, 8, 16]} />
+              <meshStandardMaterial color="#09090f" metalness={0.55} roughness={0.38} />
+            </mesh>
+            {SPEAKER_DOTS.map((yOff, idx) => (
+              <mesh key={idx} position={[2.486, yOff, 0]} rotation={[0, 0, Math.PI / 2]}>
+                <cylinderGeometry args={[0.014, 0.014, 0.01, 14]} />
+                <meshStandardMaterial color="#09090f" />
+              </mesh>
+            ))}
+          </>
+        )}
 
         {/* Front Obsidian Ceramic Shield Bezel */}
         <mesh geometry={geometries.frontBezel} position={[0, 0, 0.114]}>
@@ -365,24 +429,39 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
           <meshBasicMaterial color="#090418" />
         </mesh>
 
-        {/* Interactive Landscape Screen UI (900x405 @ scale 0.005 = 4.50 x 2.025 world units) */}
+        {/* Interactive Display Plane (Portrait 405x880 on mobile, Landscape 900x405 on desktop) */}
         <Html
           transform
           distanceFactor={2}
           portal={portalRef as React.MutableRefObject<HTMLElement>}
           position={[0, 0, 0.124]}
-          zIndexRange={[20, 0]}
+          zIndexRange={[100, 10]}
         >
-          <div className="relative h-[405px] w-[900px] overflow-hidden rounded-[38px] border border-white/10 bg-[#0b061d] text-white shadow-[inset_0_0_24px_rgba(0,0,0,0.85)] select-none">
-            {/* Landscape Dynamic Island Pill (Left Edge) */}
-            <div className="pointer-events-none absolute left-3 top-1/2 z-50 flex h-24 w-6 -translate-y-1/2 flex-col items-center justify-between rounded-full border border-white/15 bg-[#04040a] py-2.5 shadow-[0_2px_14px_rgba(0,0,0,0.95)]">
-              <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-br from-[#38bdf8]/45 via-[#1d4ed8]/60 to-[#05050c] ring-1 ring-white/20" />
-              <span className="h-1.5 w-1.5 rounded-full bg-[#38bdf8]/35" />
-            </div>
+          <div
+            className={`pointer-events-auto relative overflow-hidden border border-white/10 bg-[#0b061d] text-white shadow-[inset_0_0_24px_rgba(0,0,0,0.85)] select-none touch-manipulation ${
+              isPortrait
+                ? 'h-[880px] w-[405px] rounded-[42px]'
+                : 'h-[405px] w-[900px] rounded-[38px]'
+            }`}
+          >
+            {/* Dynamic Island Pill (Top Center in Portrait, Left Edge in Landscape) */}
+            {isPortrait ? (
+              <div className="pointer-events-none absolute left-1/2 top-3 z-50 flex h-6 w-24 -translate-x-1/2 flex-row items-center justify-between rounded-full border border-white/15 bg-[#04040a] px-3 shadow-[0_2px_14px_rgba(0,0,0,0.95)]">
+                <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-br from-[#38bdf8]/45 via-[#1d4ed8]/60 to-[#05050c] ring-1 ring-white/20" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[#38bdf8]/35" />
+              </div>
+            ) : (
+              <div className="pointer-events-none absolute left-3 top-1/2 z-50 flex h-24 w-6 -translate-y-1/2 flex-col items-center justify-between rounded-full border border-white/15 bg-[#04040a] py-2.5 shadow-[0_2px_14px_rgba(0,0,0,0.95)]">
+                <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-br from-[#38bdf8]/45 via-[#1d4ed8]/60 to-[#05050c] ring-1 ring-white/20" />
+                <span className="h-1.5 w-1.5 rounded-full bg-[#38bdf8]/35" />
+              </div>
+            )}
 
             {/* Subtle Glass Specular Sheen Across Display */}
             <div
-              className="pointer-events-none absolute inset-0 z-40 rounded-[38px]"
+              className={`pointer-events-none absolute inset-0 z-40 ${
+                isPortrait ? 'rounded-[42px]' : 'rounded-[38px]'
+              }`}
               style={{
                 background:
                   'linear-gradient(128deg, rgba(255,255,255,0.08) 0%, transparent 28%, transparent 74%, rgba(56,189,248,0.05) 100%)'

@@ -9,6 +9,7 @@ import type { AudioMetrics } from '../../types/mix';
 
 interface PhoneSceneProps {
   isPlaying: boolean;
+  isPortrait: boolean;
   metricsRef: React.MutableRefObject<AudioMetrics>;
   children: React.ReactNode;
 }
@@ -38,20 +39,25 @@ const IDLE_PHONE_Z = 1.35;
 const CAMERA_FOV = 38;
 const TAN_HALF_FOV = Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV / 2));
 
-const ResponsiveCamera: React.FC = () => {
+const ResponsiveCamera: React.FC<{ isPortrait: boolean }> = ({ isPortrait }) => {
   const { camera, size } = useThree();
 
   useEffect(() => {
     const aspect = size.width / Math.max(1, size.height);
-    // Keep the idle phone (z = +1.35) super close & large with balanced 9% frame margin across aspect ratios,
-    // so when playback pulls back to z = -1.15 it settles into the wide showcase distance.
-    const distForWidth = 2.74 / (TAN_HALF_FOV * aspect);
-    const distForHeight = 1.44 / TAN_HALF_FOV;
+
+    // Frame either Vertical Portrait phone (on mobile) or Horizontal Landscape phone (on desktop)
+    // closely at rest with clean margins for top header & bottom social dock.
+    const distForWidth = isPortrait
+      ? 1.42 / (TAN_HALF_FOV * aspect)
+      : 2.74 / (TAN_HALF_FOV * aspect);
+    const distForHeight = isPortrait
+      ? 3.12 / TAN_HALF_FOV
+      : 1.44 / TAN_HALF_FOV;
     const targetZ = IDLE_PHONE_Z + Math.max(distForWidth, distForHeight);
 
     camera.position.set(0, 0, targetZ);
     camera.updateProjectionMatrix();
-  }, [camera, size.width, size.height]);
+  }, [camera, isPortrait, size.width, size.height]);
 
   return null;
 };
@@ -67,6 +73,7 @@ const HEMI_ARGS: [string, string, number] = ['#ddd6fe', '#1d4ed8', 0.72];
 
 export const PhoneScene: React.FC<PhoneSceneProps> = ({
   isPlaying,
+  isPortrait,
   metricsRef,
   children
 }) => {
@@ -93,8 +100,14 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
 
   if (!webglSupported || contextLost) {
     return (
-      <div className="relative z-10 flex h-full w-full items-center justify-center px-6 py-16">
-        <div className="relative h-[405px] w-full max-w-[900px] overflow-hidden rounded-[38px] border-4 border-[#2c1e3d] bg-[#04020b] shadow-[0_24px_80px_rgba(168,85,247,0.35)]">
+      <div className="relative z-10 flex h-full w-full items-center justify-center px-4 py-16">
+        <div
+          className={`relative overflow-hidden border-4 border-[#2c1e3d] bg-[#04020b] shadow-[0_24px_80px_rgba(168,85,247,0.35)] ${
+            isPortrait
+              ? 'h-[72vh] max-h-[880px] w-full max-w-[405px] rounded-[42px]'
+              : 'h-[405px] w-full max-w-[900px] rounded-[38px]'
+          }`}
+        >
           {children}
         </div>
       </div>
@@ -118,7 +131,7 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
           });
         }}
       >
-        <ResponsiveCamera />
+        <ResponsiveCamera isPortrait={isPortrait} />
         <StudioEnvironment />
 
         {/* Three-Point Studio Lighting tuned for Matte Deep Purple Titanium & Sapphire Optics */}
@@ -132,6 +145,7 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
 
         <RedIphone18ProMax
           isPlaying={isPlaying}
+          isPortrait={isPortrait}
           metricsRef={metricsRef}
           portalRef={htmlPortalRef}
         >
@@ -139,7 +153,7 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
         </RedIphone18ProMax>
       </Canvas>
 
-      {/* Stable DOM portal above WebGL canvas so drei <Html> never remounts or loses clicks */}
+      {/* Isolated HTML portal container sits strictly above WebGL canvas for responsive touch/click targets */}
       <div
         ref={htmlPortalRef}
         className="pointer-events-none absolute inset-0 z-20 overflow-hidden"

@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { EPISODES, MIX_META } from './data/episodes';
 import type { Episode, MediaMode, YouTubeVideoItem } from './types/mix';
 import { useAudioReactive } from './hooks/useAudioReactive';
+import { useIsPortrait } from './hooks/useIsPortrait';
 import { AmbientGlow } from './components/stage/AmbientGlow';
 import { PhoneScene } from './components/stage/PhoneScene';
 import { SocialDock } from './components/stage/SocialDock';
@@ -27,6 +28,7 @@ export function App() {
   const [volume, setVolume] = useState(0.85);
   const [isMuted, setIsMuted] = useState(false);
   const [showBootScreen, setShowBootScreen] = useState(true);
+  const isPortrait = useIsPortrait();
 
   const [youtubeVideos, setYoutubeVideos] = useState<YouTubeVideoItem[]>(
     INITIAL_YOUTUBE_VIDEOS
@@ -187,7 +189,7 @@ export function App() {
   }, []);
 
   return (
-    <main className="relative h-screen w-screen overflow-hidden bg-[#04020b]">
+    <main className="relative h-[100dvh] w-screen overflow-hidden bg-[#04020b]">
       {/* Real HTML5 Audio Element */}
       <audio
         ref={audioRef}
@@ -206,25 +208,29 @@ export function App() {
       <AmbientGlow metricsRef={metricsRef} isPlaying={isPlaying} />
 
       {/* Minimal Stage Header (Left Brand Only) */}
-      <header className="pointer-events-none fixed left-6 top-5 z-20 flex items-center">
-        <div className="stage-glass-surface pointer-events-auto flex shrink-0 items-center gap-2.5 rounded-full px-3.5 py-1.5">
+      <header className="pointer-events-none fixed left-4 top-3 z-30 flex items-center sm:left-6 sm:top-5">
+        <div className="stage-glass-surface pointer-events-auto flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 sm:gap-2.5 sm:px-3.5">
           <img
             src={MIX_META.logoSrc}
             alt="DJSIMTONY"
             referrerPolicy="no-referrer"
-            className="h-5 w-5 rounded-full object-cover"
+            className="h-4 w-4 rounded-full object-cover sm:h-5 sm:w-5"
             onError={(e) => {
               e.currentTarget.style.display = 'none';
             }}
           />
-          <span className="whitespace-nowrap font-[family-name:var(--font-display)] text-xs font-bold tracking-[0.22em] text-white">
+          <span className="whitespace-nowrap font-[family-name:var(--font-display)] text-[11px] font-bold tracking-[0.22em] text-white sm:text-xs">
             {MIX_META.artist}
           </span>
         </div>
       </header>
 
       {/* Framed 3D Deep Purple iPhone 18 Pro Max Stage */}
-      <PhoneScene isPlaying={isPlaying} metricsRef={metricsRef}>
+      <PhoneScene
+        isPlaying={isPlaying}
+        isPortrait={isPortrait}
+        metricsRef={metricsRef}
+      >
         <div className="relative h-full w-full">
           <LogoBootScreen
             visible={showBootScreen}
@@ -235,6 +241,7 @@ export function App() {
               episodes={EPISODES}
               activeEpisode={activeEpisode}
               mode={mediaMode}
+              isPortrait={isPortrait}
               videoCount={youtubeVideos.length}
               isPlaying={isPlaying}
               isLiveAudio={isLiveAudio}
@@ -260,6 +267,7 @@ export function App() {
               isSyncing={isSyncingVideos}
               syncError={videoSyncError}
               mode={mediaMode}
+              isPortrait={isPortrait}
               onModeChange={handleModeChange}
               onSelectVideo={handleSelectVideo}
               onRefreshVideos={() => void syncYouTubeChannel(true)}

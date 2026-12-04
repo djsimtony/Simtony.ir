@@ -45,7 +45,7 @@ export const VolumePopover: React.FC<VolumePopoverProps> = ({
         aria-label="Volume Controls"
         aria-expanded={open}
         title="Volume"
-        className={`liquid-glass-subtle flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl transition focus-visible:outline-2 focus-visible:outline-[#38bdf8] ${
+        className={`liquid-glass-subtle flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl transition touch-manipulation focus-visible:outline-2 focus-visible:outline-[#38bdf8] ${
           open
             ? 'border-[#38bdf8]/70 text-[#38bdf8] shadow-[0_0_16px_rgba(56,189,248,0.35)]'
             : 'text-white/85 hover:border-white/35 hover:text-white'
@@ -66,7 +66,7 @@ export const VolumePopover: React.FC<VolumePopoverProps> = ({
             <button
               type="button"
               onClick={onToggleMute}
-              className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg bg-white/10 px-2 py-1 text-[11px] font-semibold text-white/90 transition hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-[#38bdf8]"
+              className="flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg bg-white/10 px-2 py-1 text-[11px] font-semibold text-white/90 transition touch-manipulation hover:bg-white/20 focus-visible:outline-2 focus-visible:outline-[#38bdf8]"
             >
               <VolumeIcon className="h-3.5 w-3.5 text-[#38bdf8]" />
               {isMuted || volume === 0 ? 'Unmute' : 'Mute'}
@@ -84,7 +84,7 @@ export const VolumePopover: React.FC<VolumePopoverProps> = ({
             value={effectiveVol}
             onChange={(e) => onVolumeChange(parseFloat(e.target.value))}
             aria-label="Volume Level"
-            className="glass-range w-full"
+            className="glass-range w-full touch-pan-x"
           />
         </div>
       )}
