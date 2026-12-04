@@ -155,7 +155,7 @@ export function App() {
         </div>
       </header>
 
-      {/* Framed 3D Red iPhone 18 Pro Max Stage */}
+      {/* Framed 3D Deep Purple iPhone 18 Pro Max Stage */}
       <PhoneScene isPlaying={isPlaying} metricsRef={metricsRef}>
         <div className="relative h-full w-full">
           <LogoBootScreen
