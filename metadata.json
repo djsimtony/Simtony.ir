@@ -1,0 +1,6 @@
+{
+  "name": "SUNLIGHT — DJSIMTONY",
+  "description": "Interactive 3D Red iPhone 18 Pro Max Liquid Glass audio experience for the SUNLIGHT mix set by DJSIMTONY.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
