@@ -4,6 +4,7 @@ import type { Episode, MediaMode, YouTubeVideoItem } from './types/mix';
 import { useAudioReactive } from './hooks/useAudioReactive';
 import { useIsPortrait } from './hooks/useIsPortrait';
 import { AmbientGlow } from './components/stage/AmbientGlow';
+import { SeasonalPrecipitation } from './components/stage/SeasonalPrecipitation';
 import { PhoneScene } from './components/stage/PhoneScene';
 import { SocialDock } from './components/stage/SocialDock';
 import { LogoBootScreen } from './components/player/LogoBootScreen';
@@ -204,6 +205,12 @@ export function App() {
       {/* Multi-Color Non-Green Audio-Reactive Glow Behind the 3D Phone */}
       <AmbientGlow
         metricsRef={metricsRef}
+        isPlaying={isPlaying}
+        isReactiveEnabled={isReactiveEnabled}
+      />
+
+      {/* Subtle Seasonal Precipitation (Once on Site Open + During Music Playback) */}
+      <SeasonalPrecipitation
         isPlaying={isPlaying}
         isReactiveEnabled={isReactiveEnabled}
       />

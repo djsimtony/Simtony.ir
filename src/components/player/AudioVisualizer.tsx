@@ -10,6 +10,34 @@ interface AudioVisualizerProps {
 
 const DISPLAY_BAR_COUNT = 44;
 
+// Curated vibrant multi-color spectrum stops strictly excluding green hues
+const SPECTRUM_PALETTE: readonly [number, number, number][] = [
+  [255, 46, 147],  // Vivid Hot Pink (#ff2e93)
+  [244, 63, 94],   // Rose Crimson (#f43f5e)
+  [249, 115, 22],  // Warm Sunset Orange (#f97316)
+  [251, 191, 36],  // Luminous Gold (#fbbf24)
+  [236, 72, 153],  // Radiant Pink (#ec4899)
+  [232, 121, 249], // Orchid Magenta (#e879f9)
+  [96, 165, 250],  // Light Azure Blue (#60a5fa)
+  [56, 189, 248],  // Bright Sky Blue (#38bdf8)
+  [125, 211, 252]  // Ice Blue (#7dd3fc)
+];
+
+function sampleSpectrumRgb(pos01: number): [number, number, number] {
+  const n = SPECTRUM_PALETTE.length - 1;
+  const scaled = Math.max(0, Math.min(1, pos01)) * n;
+  const i0 = Math.floor(scaled);
+  const i1 = Math.min(n, i0 + 1);
+  const frac = scaled - i0;
+  const c0 = SPECTRUM_PALETTE[i0];
+  const c1 = SPECTRUM_PALETTE[i1];
+  return [
+    Math.round(c0[0] + (c1[0] - c0[0]) * frac),
+    Math.round(c0[1] + (c1[1] - c0[1]) * frac),
+    Math.round(c0[2] + (c1[2] - c0[2]) * frac)
+  ];
+}
+
 export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
   metricsRef,
   isPlaying,
@@ -44,7 +72,8 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
     const ro = new ResizeObserver(resizeCanvas);
     ro.observe(canvas);
 
-    const draw = () => {
+    const draw = (nowMs: number) => {
+      const t = nowMs * 0.001;
       const { bins, energy } = metricsRef.current;
       const reactive = isPlaying && isReactiveEnabled;
       const w = canvas.width;
@@ -54,7 +83,7 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
       ctx.clearRect(0, 0, w, h);
 
       const baselineY = h - 3 * dpr;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
       ctx.fillRect(0, baselineY, w, Math.max(1, dpr * 0.75));
 
       const barGap = 2.5 * dpr;
@@ -62,12 +91,10 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
         2 * dpr,
         (w - barGap * (DISPLAY_BAR_COUNT - 1)) / DISPLAY_BAR_COUNT
       );
-      const maxBarH = Math.max(8, baselineY - 6 * dpr);
+      const maxBarH = Math.max(8, baselineY - 8 * dpr);
 
-      const barGrad = ctx.createLinearGradient(0, baselineY, 0, baselineY - maxBarH);
-      barGrad.addColorStop(0, '#ec4899');
-      barGrad.addColorStop(0.5, '#f472b6');
-      barGrad.addColorStop(1, '#7dd3fc');
+      // Slowly drift spectrum colors horizontally during playback while avoiding green completely
+      const colorShift = reactive ? (t * 0.12) % 1 : 0;
 
       for (let i = 0; i < DISPLAY_BAR_COUNT; i++) {
         let raw = 0.08;
@@ -87,31 +114,82 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
         if (val > peaksRef.current[i]) {
           peaksRef.current[i] = val;
         } else {
-          peaksRef.current[i] = Math.max(val, peaksRef.current[i] - 0.008);
+          peaksRef.current[i] = Math.max(val, peaksRef.current[i] - 0.0075);
         }
+
+        const normX = i / (DISPLAY_BAR_COUNT - 1);
+        const palettePos = (normX + colorShift) % 1;
+        // Reflect smoothly around 0..1 so wrap-around never jumps
+        const mirroredPos = palettePos <= 0.5 ? palettePos * 2 : (1 - palettePos) * 2;
+        const [r, g, b] = sampleSpectrumRgb(mirroredPos);
 
         const x = i * (barWidth + barGap);
         const barH = Math.max(3 * dpr, val * maxBarH);
         const y = baselineY - barH;
-        const radius = Math.min(barWidth * 0.5, 2.5 * dpr);
+        const radius = Math.min(barWidth * 0.5, 2.8 * dpr);
+
+        // 1) Soft luminous aura behind active bars for rich shine
+        if (reactive && val > 0.2) {
+          ctx.save();
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(val * 0.36).toFixed(3)})`;
+          ctx.shadowColor = `rgb(${r}, ${g}, ${b})`;
+          ctx.shadowBlur = (8 + val * 12) * dpr;
+          ctx.beginPath();
+          ctx.roundRect(x, y, barWidth, barH, [radius, radius, 0, 0]);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // 2) Main bar gradient rising into bright white-tinted tip shine
+        const barGrad = ctx.createLinearGradient(0, baselineY, 0, y);
+        barGrad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.88)`);
+        barGrad.addColorStop(0.65, `rgba(${Math.min(255, r + 36)}, ${Math.min(255, g + 36)}, ${Math.min(255, b + 36)}, 0.96)`);
+        barGrad.addColorStop(1, 'rgba(255, 255, 255, 0.96)');
 
         ctx.fillStyle = barGrad;
-        ctx.globalAlpha = 0.56 + val * 0.44;
+        ctx.globalAlpha = 0.68 + val * 0.32;
         ctx.beginPath();
         ctx.roundRect(x, y, barWidth, barH, [radius, radius, 0, 0]);
         ctx.fill();
 
-        const peakY = baselineY - peaksRef.current[i] * maxBarH - 2.5 * dpr;
+        // 3) Glossy vertical specular shine streak along upper bar body
+        if (barH > 8 * dpr) {
+          const streakW = Math.max(1, barWidth * 0.32);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+          ctx.globalAlpha = reactive ? 0.35 + val * 0.5 : 0.18;
+          ctx.fillRect(x + barWidth * 0.16, y + dpr, streakW, barH * 0.55);
+        }
+
+        // 4) High-shine glowing peak cap & crystalline star glint on energetic hits
+        const peakVal = peaksRef.current[i];
+        const peakY = Math.max(0, baselineY - peakVal * maxBarH - 3 * dpr);
+        ctx.save();
         ctx.fillStyle = '#ffffff';
-        ctx.globalAlpha = 0.45 + peaksRef.current[i] * 0.55;
-        ctx.fillRect(x, Math.max(0, peakY), barWidth, Math.max(1.2, 1.4 * dpr));
+        ctx.shadowColor = `rgb(${r}, ${g}, ${b})`;
+        ctx.shadowBlur = (reactive ? 7 : 2) * dpr;
+        ctx.globalAlpha = 0.58 + peakVal * 0.42;
+        ctx.fillRect(x, peakY, barWidth, Math.max(1.4, 1.8 * dpr));
+
+        // Sparkle glint on bright energetic peaks
+        if (reactive && val > 0.62 && ((i + Math.floor(t * 9)) % 4 === 0)) {
+          const glintX = x + barWidth * 0.5;
+          const glintY = Math.max(3 * dpr, peakY - 1.5 * dpr);
+          const glintR = (1.6 + val * 1.4) * dpr;
+          ctx.globalAlpha = 0.85;
+          ctx.beginPath();
+          ctx.arc(glintX, glintY, glintR * 0.48, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillRect(glintX - glintR * 1.2, glintY - 0.5 * dpr, glintR * 2.4, dpr);
+          ctx.fillRect(glintX - 0.5 * dpr, glintY - glintR * 1.2, dpr, glintR * 2.4);
+        }
+        ctx.restore();
       }
 
       ctx.globalAlpha = 1;
 
       if (glowRef.current) {
         glowRef.current.style.opacity = (
-          reactive ? 0.34 + energy * 0.55 : 0.14
+          reactive ? 0.44 + energy * 0.52 : 0.16
         ).toFixed(3);
       }
 
@@ -127,13 +205,13 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
 
   return (
     <div className="liquid-glass-subtle relative flex min-h-0 flex-1 flex-col justify-between overflow-hidden rounded-2xl px-3.5 py-3">
-      {/* Reactive Inner Ambient Strip */}
+      {/* Multi-Color Non-Green Specular Ambient Glow */}
       <div
         ref={glowRef}
         className="pointer-events-none absolute inset-0 transition-opacity duration-200"
         style={{
           background:
-            'radial-gradient(ellipse at center bottom, rgba(125,211,252,0.36), rgba(236,72,153,0.26) 55%, transparent 80%)'
+            'radial-gradient(ellipse at 25% 100%, rgba(255,46,147,0.34), transparent 55%), radial-gradient(ellipse at 52% 100%, rgba(251,191,36,0.26), transparent 55%), radial-gradient(ellipse at 80% 100%, rgba(56,189,248,0.36), transparent 60%)'
         }}
       />
 
