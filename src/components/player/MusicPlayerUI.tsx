@@ -1,11 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Play,
   Pause,
   RotateCcw,
   RotateCw,
   Download,
-  Sun
+  ListMusic,
+  Sun,
+  X
 } from 'lucide-react';
 import { MIX_META } from '../../data/episodes';
 import type { AudioMetrics, Episode, MediaMode } from '../../types/mix';
@@ -67,6 +69,18 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
   onReplayBoot
 }) => {
   const [coverError, setCoverError] = useState(false);
+  const [tracklistEpisode, setTracklistEpisode] = useState<Episode | null>(null);
+
+  useEffect(() => {
+    if (!tracklistEpisode) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setTracklistEpisode(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [tracklistEpisode]);
 
   const safeDuration = duration > 0 ? duration : 24;
   const progressPct = Math.min(100, (currentTime / safeDuration) * 100);
@@ -97,7 +111,7 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
               {!coverError ? (
                 <img
                   src={MIX_META.coverSrc}
-                  alt="SUNLIGHT by DJSIMTONY Cover"
+                  alt="SUNLIGHT EP 01 by DJSIMTONY Cover"
                   referrerPolicy="no-referrer"
                   onError={() => setCoverError(true)}
                   className="h-full w-full object-cover"
@@ -122,7 +136,7 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
             {/* Mix Metadata */}
             <div className="min-w-0 flex-1">
               <div className="text-[10px] font-semibold tracking-[0.16em] text-[#c4b5fd]">
-                Part {activeEpisode.partNumber}
+                EP {activeEpisode.partNumber}
               </div>
               <h2 className="mt-0.5 truncate bg-gradient-to-r from-white via-[#f3e8ff] to-[#38bdf8] bg-clip-text font-[family-name:var(--font-display)] text-xl font-extrabold tracking-wide text-transparent">
                 {MIX_META.title}
@@ -241,8 +255,10 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
                   <a
                     href={activeEpisode.audioSrc}
                     download={
-                      activeEpisode.downloadFilename ?? 'SUNLIGHT-Part-01.mp3'
+                      activeEpisode.downloadFilename ?? 'SUNLIGHT-EP-01.mp3'
                     }
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="liquid-glass-button flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-[11px] font-semibold text-white focus-visible:outline-2 focus-visible:outline-[#38bdf8]"
                   >
                     <Download className="h-3.5 w-3.5 text-[#38bdf8]" />
@@ -259,9 +275,63 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
             activeEpisodeId={activeEpisode.id}
             isPlaying={isPlaying}
             onSelectEpisode={onSelectEpisode}
+            onOpenTracklist={(ep) => setTracklistEpisode(ep)}
           />
         </div>
       </div>
+
+      {/* Liquid Glass Tracklist Modal Inside Phone Screen */}
+      {tracklistEpisode && tracklistEpisode.tracklist && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`${tracklistEpisode.title} Tracklist`}
+          className="absolute inset-0 z-40 flex flex-col py-4 pl-12 pr-5"
+          style={{
+            background: 'rgba(8, 4, 22, 0.92)'
+          }}
+        >
+          <div className="liquid-glass flex h-full w-full flex-col overflow-hidden rounded-2xl p-4">
+            <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-2.5">
+              <div className="flex items-center gap-2.5">
+                <ListMusic className="h-4 w-4 text-[#38bdf8]" />
+                <h3 className="font-[family-name:var(--font-display)] text-sm font-bold tracking-wider text-white">
+                  {tracklistEpisode.title}
+                </h3>
+                <span className="text-white/35" aria-hidden="true">
+                  ·
+                </span>
+                <span className="text-[11px] font-medium text-[#c4b5fd]">
+                  {tracklistEpisode.tracklist.length} Tracks
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setTracklistEpisode(null)}
+                aria-label="Close Tracklist"
+                className="liquid-glass-subtle flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-white/80 transition hover:border-white/35 hover:text-white focus-visible:outline-2 focus-visible:outline-[#38bdf8]"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <ol className="glass-scroll grid min-h-0 flex-1 grid-cols-2 gap-x-4 gap-y-1.5 overflow-y-auto pr-1">
+              {tracklistEpisode.tracklist.map((track, idx) => (
+                <li
+                  key={idx}
+                  className="flex items-center gap-2.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11px] text-white/90 transition hover:border-[#38bdf8]/40 hover:bg-white/[0.08]"
+                >
+                  <span className="w-5 shrink-0 font-mono text-[10px] font-semibold tabular-nums text-[#38bdf8]">
+                    {String(idx + 1).padStart(2, '0')}.
+                  </span>
+                  <span className="truncate font-medium">{track}</span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

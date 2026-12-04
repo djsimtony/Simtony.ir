@@ -43,6 +43,16 @@ export function useAudioReactive({
     if (!audio) return;
 
     try {
+      const sourceUrl = new URL(
+        audio.currentSrc || audio.src,
+        window.location.href
+      );
+      if (sourceUrl.origin !== window.location.origin) {
+        // External host does not expose CORS on final redirect; avoid silencing audio via createMediaElementSource
+        setIsLiveAudio(false);
+        return;
+      }
+
       const existing = connectedNodes.get(audio);
       if (existing) {
         ctxRef.current = existing.ctx;

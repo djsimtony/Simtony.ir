@@ -1,5 +1,5 @@
 import React from 'react';
-import { Download, Lock, Play, Pause } from 'lucide-react';
+import { Download, ListMusic, Lock, Play, Pause } from 'lucide-react';
 import type { Episode } from '../../types/mix';
 
 interface EpisodeListProps {
@@ -7,25 +7,28 @@ interface EpisodeListProps {
   activeEpisodeId: string;
   isPlaying: boolean;
   onSelectEpisode: (episode: Episode) => void;
+  onOpenTracklist?: (episode: Episode) => void;
 }
 
 export const EpisodeList: React.FC<EpisodeListProps> = ({
   episodes,
   activeEpisodeId,
   isPlaying,
-  onSelectEpisode
+  onSelectEpisode,
+  onOpenTracklist
 }) => {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="mb-1.5 flex items-center justify-between px-0.5 text-[11px] font-medium text-white/65">
         <span>Mix Track</span>
-        <span className="text-[#c4b5fd]">Part 01</span>
+        <span className="text-[#c4b5fd]">EP 01</span>
       </div>
 
       <div className="glass-scroll flex flex-1 flex-col gap-1.5 overflow-y-auto pr-0.5">
         {episodes.map((ep) => {
           const isActive = ep.id === activeEpisodeId;
           const isReleased = ep.released;
+          const hasTracklist = Boolean(ep.tracklist && ep.tracklist.length > 0);
 
           return (
             <div
@@ -95,16 +98,30 @@ export const EpisodeList: React.FC<EpisodeListProps> = ({
                 </span>
               </button>
 
-              {/* Right Duration + Download Action */}
-              <div className="ml-2 flex shrink-0 items-center gap-2">
-                <span className="font-mono text-[10px] tabular-nums text-white/60">
+              {/* Right Duration + Tracklist + Download Actions */}
+              <div className="ml-2 flex shrink-0 items-center gap-1.5">
+                <span className="mr-0.5 font-mono text-[10px] tabular-nums text-white/60">
                   {ep.durationLabel}
                 </span>
+
+                {hasTracklist && onOpenTracklist && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenTracklist(ep)}
+                    title={`View ${ep.title} Tracklist`}
+                    className="liquid-glass-subtle flex h-7 shrink-0 cursor-pointer items-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-[10px] font-semibold text-white/90 transition hover:border-[#38bdf8]/50 hover:text-white focus-visible:outline-2 focus-visible:outline-[#38bdf8]"
+                  >
+                    <ListMusic className="h-3 w-3 text-[#c084fc]" />
+                    <span>Tracklist</span>
+                  </button>
+                )}
 
                 {isReleased && ep.audioSrc ? (
                   <a
                     href={ep.audioSrc}
-                    download={ep.downloadFilename ?? 'SUNLIGHT-Part-01.mp3'}
+                    download={ep.downloadFilename ?? 'SUNLIGHT-EP-01.mp3'}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     title={`Download ${ep.title}`}
                     className="liquid-glass-button flex h-7 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 text-[10px] font-semibold text-white focus-visible:outline-2 focus-visible:outline-[#38bdf8]"
                   >

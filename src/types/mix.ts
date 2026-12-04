@@ -11,6 +11,7 @@ export interface Episode {
   downloadFilename?: string;
   bpm?: string;
   tag?: string;
+  tracklist?: string[];
 }
 
 export interface AudioMetrics {
