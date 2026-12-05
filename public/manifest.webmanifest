@@ -1,0 +1,24 @@
+{
+  "name": "SUNLIGHT — DJ SIMTONY",
+  "short_name": "SUNLIGHT",
+  "description": "Interactive 3D Deep House & Deep Tech Setmix experience by DJ SIMTONY (Samaneh Beikzadeh).",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#05020a",
+  "theme_color": "#100614",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/logo.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

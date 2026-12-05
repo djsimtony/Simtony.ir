@@ -322,7 +322,9 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
             episodes={episodes}
             activeEpisodeId={activeEpisode.id}
             isPlaying={isPlaying}
+            isReactiveEnabled={isReactiveEnabled}
             isPortrait={isPortrait}
+            metricsRef={metricsRef}
             onSelectEpisode={onSelectEpisode}
             onOpenTracklist={(ep) => setTracklistEpisode(ep)}
           />
@@ -346,7 +348,9 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
               episodes={episodes}
               activeEpisodeId={activeEpisode.id}
               isPlaying={isPlaying}
+              isReactiveEnabled={isReactiveEnabled}
               isPortrait={isPortrait}
+              metricsRef={metricsRef}
               onSelectEpisode={onSelectEpisode}
               onOpenTracklist={(ep) => setTracklistEpisode(ep)}
             />

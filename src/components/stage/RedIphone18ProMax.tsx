@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
+import { useDeviceGyroscope } from '../../hooks/useDeviceGyroscope';
 import type { AudioMetrics } from '../../types/mix';
 
 interface RedIphone18ProMaxProps {
@@ -157,6 +158,7 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
   const rimLightBottomRef = useRef<THREE.PointLight>(null);
   const mountTimeRef = useRef<number | null>(null);
   const projectedOnceRef = useRef(false);
+  const { gyroRef } = useDeviceGyroscope(isPortrait && isReactiveEnabled);
 
   const cornerTL = useMemo(() => new THREE.Vector3(), []);
   const cornerTR = useMemo(() => new THREE.Vector3(), []);
@@ -246,13 +248,20 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
 
     const pointerX = isPortrait ? 0 : state.pointer.x;
     const pointerY = isPortrait ? 0 : state.pointer.y;
+    const useGyro = isPortrait && isReactiveEnabled && gyroRef.current.active;
+    const gyroX = useGyro ? gyroRef.current.x : 0;
+    const gyroY = useGyro ? gyroRef.current.y : 0;
 
     const settledRotX =
-      -pointerY * 0.055 +
+      -pointerY * 0.055 -
+      gyroY * 0.14 +
       (reactive ? Math.sin(time * 0.9) * 0.022 - bass * 0.024 : 0);
     const settledRotY =
-      pointerX * 0.08 + (reactive ? Math.cos(time * 0.72) * 0.032 : 0);
-    const settledRotZ = reactive ? Math.sin(time * 0.6) * 0.01 : 0;
+      pointerX * 0.08 +
+      gyroX * 0.2 +
+      (reactive ? Math.cos(time * 0.72) * 0.032 : 0);
+    const settledRotZ =
+      -gyroX * 0.032 + (reactive ? Math.sin(time * 0.6) * 0.01 : 0);
 
     const desiredY = THREE.MathUtils.lerp(startPosY, floatY, ease);
     const desiredZ = THREE.MathUtils.lerp(startPosZ, targetZ, ease);

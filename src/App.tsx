@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { UserRound } from 'lucide-react';
+import { Smartphone, UserRound } from 'lucide-react';
 import { EPISODES, MIX_META, getEpisodeBySlug } from './data/episodes';
 import type { Episode, MediaMode, YouTubeVideoItem } from './types/mix';
 import { useAudioReactive } from './hooks/useAudioReactive';
@@ -13,6 +13,7 @@ import { ArtworkLightboxModal } from './components/stage/ArtworkLightboxModal';
 import { SetmixDetailsModal } from './components/stage/SetmixDetailsModal';
 import { SetmixDedicatedPage } from './components/stage/SetmixDedicatedPage';
 import { TehranClockBadge } from './components/stage/TehranClockBadge';
+import { ShortcutGuideModal } from './components/stage/ShortcutGuideModal';
 import { LogoBootScreen } from './components/player/LogoBootScreen';
 import { MusicPlayerUI } from './components/player/MusicPlayerUI';
 import { VideoPlayerUI } from './components/player/VideoPlayerUI';
@@ -20,6 +21,11 @@ import {
   fetchDjsimtonyVideos,
   INITIAL_YOUTUBE_VIDEOS
 } from './services/youtubeFeed';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 
 const VIDEO_REFRESH_INTERVAL_MS = 180_000;
 
@@ -36,8 +42,11 @@ export function App() {
 
   const [showEntryLauncher, setShowEntryLauncher] = useState(!initialSetmix);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
+  const [isShortcutOpen, setIsShortcutOpen] = useState(false);
   const [isArtworkOpen, setIsArtworkOpen] = useState(false);
   const [detailsEpisode, setDetailsEpisode] = useState<Episode | null>(null);
+  const deferredPromptRef = useRef<BeforeInstallPromptEvent | null>(null);
+  const [canPromptInstall, setCanPromptInstall] = useState(false);
   const [dedicatedEpisode, setDedicatedEpisode] = useState<Episode | null>(
     initialSetmix ?? null
   );
@@ -113,6 +122,34 @@ export function App() {
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  // Capture Chromium beforeinstallprompt when available so the Shortcut Guide can trigger one-tap install
+  useEffect(() => {
+    const onBeforeInstallPrompt = (e: Event) => {
+      e.preventDefault();
+      deferredPromptRef.current = e as BeforeInstallPromptEvent;
+      setCanPromptInstall(true);
+    };
+    const onAppInstalled = () => {
+      deferredPromptRef.current = null;
+      setCanPromptInstall(false);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, []);
+
+  const handlePromptInstall = useCallback(async () => {
+    const promptEvent = deferredPromptRef.current;
+    if (!promptEvent) return;
+    await promptEvent.prompt();
+    await promptEvent.userChoice;
+    deferredPromptRef.current = null;
+    setCanPromptInstall(false);
   }, []);
 
   useEffect(() => {
@@ -287,10 +324,10 @@ export function App() {
         isReactiveEnabled={isReactiveEnabled}
       />
 
-      {/* Stage Header: Left Brand + About | Right Live Tehran Time & Gregorian/Shamsi Date */}
-      <header className="pointer-events-none fixed inset-x-2.5 top-2.5 z-50 flex flex-wrap items-center justify-between gap-1.5 sm:inset-x-6 sm:top-5 sm:gap-2">
-        <div className="flex items-center gap-1.5 sm:gap-2">
-          <div className="stage-glass-surface pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 sm:gap-2.5 sm:px-3.5 sm:py-1.5">
+      {/* Stage Header: Left Brand + About + Shortcut Guide | Right Live Tehran Time & Gregorian/Shamsi Date */}
+      <header className="pointer-events-none fixed inset-x-2 top-2.5 z-50 flex flex-nowrap items-center justify-between gap-1 sm:inset-x-6 sm:top-5 sm:gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          <div className="stage-glass-surface pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 sm:gap-2.5 sm:px-3.5 sm:py-1.5">
             <img
               src={MIX_META.logoSrc}
               alt="DJSIMTONY"
@@ -300,7 +337,7 @@ export function App() {
                 e.currentTarget.style.display = 'none';
               }}
             />
-            <span className="whitespace-nowrap font-[family-name:var(--font-display)] text-[10px] font-bold tracking-[0.16em] text-white sm:text-xs sm:tracking-[0.22em]">
+            <span className="whitespace-nowrap font-[family-name:var(--font-display)] text-[9.5px] font-bold tracking-[0.12em] text-white sm:text-xs sm:tracking-[0.22em]">
               {MIX_META.artist}
             </span>
           </div>
@@ -308,10 +345,22 @@ export function App() {
           <button
             type="button"
             onClick={() => setIsAboutOpen(true)}
-            className="stage-glass-surface pointer-events-auto flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold tracking-wide text-white transition touch-manipulation hover:border-[#7dd3fc]/60 hover:shadow-[0_4px_18px_rgba(236,72,153,0.35)] focus-visible:outline-2 focus-visible:outline-[#7dd3fc] sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-xs"
+            className="stage-glass-surface pointer-events-auto flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 py-1 text-[9.5px] font-bold tracking-wide text-white transition touch-manipulation hover:border-[#7dd3fc]/60 hover:shadow-[0_4px_18px_rgba(236,72,153,0.35)] focus-visible:outline-2 focus-visible:outline-[#7dd3fc] sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-xs"
           >
             <UserRound className="h-3 w-3 text-[#f472b6] sm:h-3.5 sm:w-3.5" />
             <span>About</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsShortcutOpen(true)}
+            title="آموزش افزودن سایت به صفحه اصلی گوشی"
+            aria-label="Add App Shortcut Guide"
+            className="stage-glass-surface pointer-events-auto flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 py-1 text-[9.5px] font-bold tracking-wide text-white transition touch-manipulation hover:border-[#7dd3fc]/60 hover:shadow-[0_4px_18px_rgba(56,189,248,0.35)] focus-visible:outline-2 focus-visible:outline-[#7dd3fc] sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs"
+          >
+            <Smartphone className="h-3 w-3 text-[#7dd3fc] sm:h-3.5 sm:w-3.5" />
+            <span className="sm:hidden">App</span>
+            <span className="hidden sm:inline">Add App</span>
           </button>
         </div>
 
@@ -438,6 +487,14 @@ export function App() {
 
       {/* Artist Biography Modal (English / Persian Toggle) */}
       <AboutModal open={isAboutOpen} onClose={() => setIsAboutOpen(false)} />
+
+      {/* Home Screen Shortcut / Install App Guide Modal */}
+      <ShortcutGuideModal
+        open={isShortcutOpen}
+        canPromptInstall={canPromptInstall}
+        onPromptInstall={() => void handlePromptInstall()}
+        onClose={() => setIsShortcutOpen(false)}
+      />
     </main>
   );
 }

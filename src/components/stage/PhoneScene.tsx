@@ -47,10 +47,10 @@ const ResponsiveCamera: React.FC<{ isPortrait: boolean }> = ({ isPortrait }) => 
     const aspect = size.width / Math.max(1, size.height);
 
     const distForWidth = isPortrait
-      ? 1.34 / (TAN_HALF_FOV * aspect)
+      ? 1.42 / (TAN_HALF_FOV * aspect)
       : 2.95 / (TAN_HALF_FOV * aspect);
     const distForHeight = isPortrait
-      ? 2.86 / TAN_HALF_FOV
+      ? 3.16 / TAN_HALF_FOV
       : 1.58 / TAN_HALF_FOV;
     const targetZ = IDLE_PHONE_Z + Math.max(distForWidth, distForHeight);
 

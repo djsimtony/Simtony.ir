@@ -1,12 +1,14 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Download, ListMusic, Lock, Play, Pause } from 'lucide-react';
-import type { Episode } from '../../types/mix';
+import type { AudioMetrics, Episode } from '../../types/mix';
 
 interface EpisodeListProps {
   episodes: Episode[];
   activeEpisodeId: string;
   isPlaying: boolean;
+  isReactiveEnabled: boolean;
   isPortrait?: boolean;
+  metricsRef: React.MutableRefObject<AudioMetrics>;
   onSelectEpisode: (episode: Episode) => void;
   onOpenTracklist?: (episode: Episode) => void;
 }
@@ -15,10 +17,53 @@ export const EpisodeList: React.FC<EpisodeListProps> = ({
   episodes,
   activeEpisodeId,
   isPlaying,
+  isReactiveEnabled,
   isPortrait = false,
+  metricsRef,
   onSelectEpisode,
   onOpenTracklist
 }) => {
+  const activeCardRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = activeCardRef.current;
+    if (!el) return;
+
+    if (!isPlaying || !isReactiveEnabled) {
+      el.style.boxShadow = '0 0 14px rgba(56, 189, 248, 0.22)';
+      el.style.borderColor = 'rgba(125, 211, 252, 0.6)';
+      return;
+    }
+
+    let rafId = 0;
+
+    const animateBorderGlow = (nowMs: number) => {
+      const target = activeCardRef.current;
+      if (!target) return;
+
+      const { bass, mid, energy } = metricsRef.current;
+      const t = nowMs * 0.001;
+      const pulse = 0.5 + 0.5 * Math.sin(t * 2.1);
+
+      // Subtle music-reactive multi-hue pink <-> sky-blue border aura
+      const glowSpread = 10 + energy * 16 + bass * 8;
+      const pinkAlpha = (0.22 + bass * 0.34 + pulse * 0.08).toFixed(3);
+      const blueAlpha = (0.2 + mid * 0.32 + (1 - pulse) * 0.08).toFixed(3);
+      const borderAlpha = (0.58 + energy * 0.34).toFixed(3);
+
+      target.style.borderColor =
+        pulse > 0.5
+          ? `rgba(244, 114, 182, ${borderAlpha})`
+          : `rgba(125, 211, 252, ${borderAlpha})`;
+      target.style.boxShadow = `0 0 ${glowSpread.toFixed(1)}px rgba(236, 72, 153, ${pinkAlpha}), 0 0 ${(glowSpread * 1.15).toFixed(1)}px rgba(56, 189, 248, ${blueAlpha}), inset 0 0 ${(6 + bass * 7).toFixed(1)}px rgba(255, 255, 255, 0.14)`;
+
+      rafId = requestAnimationFrame(animateBorderGlow);
+    };
+
+    rafId = requestAnimationFrame(animateBorderGlow);
+    return () => cancelAnimationFrame(rafId);
+  }, [activeEpisodeId, isPlaying, isReactiveEnabled, metricsRef]);
+
   return (
     <div className="flex min-h-0 flex-col">
       <div className="mb-1.5 flex items-center justify-between px-0.5 text-[11px] font-bold tracking-[0.14em] text-white">
@@ -35,10 +80,11 @@ export const EpisodeList: React.FC<EpisodeListProps> = ({
           return (
             <div
               key={ep.id}
-              className={`flex items-center justify-between rounded-xl px-2.5 py-2 transition-all ${
+              ref={isActive && isReleased ? activeCardRef : undefined}
+              className={`flex items-center justify-between rounded-xl px-2.5 py-2 transition-colors ${
                 isReleased
                   ? isActive
-                    ? 'liquid-glass border-[#7dd3fc]/65 shadow-[0_0_20px_rgba(56,189,248,0.22)]'
+                    ? 'liquid-glass border-[#7dd3fc]/65'
                     : 'liquid-glass-subtle hover:border-white/40'
                   : 'liquid-glass-subtle opacity-75'
               }`}
