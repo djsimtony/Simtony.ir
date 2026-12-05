@@ -156,6 +156,7 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
   const rimLightRightRef = useRef<THREE.PointLight>(null);
   const rimLightTopRef = useRef<THREE.PointLight>(null);
   const rimLightBottomRef = useRef<THREE.PointLight>(null);
+  const frontBezelMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const mountTimeRef = useRef<number | null>(null);
   const projectedOnceRef = useRef(false);
   const { gyroRef } = useDeviceGyroscope(isPortrait && isReactiveEnabled);
@@ -165,6 +166,7 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
   const cornerBR = useMemo(() => new THREE.Vector3(), []);
   const cornerBL = useMemo(() => new THREE.Vector3(), []);
   const tempColor = useMemo(() => new THREE.Color(), []);
+  const tempBezelColorB = useMemo(() => new THREE.Color(), []);
 
   useEffect(() => {
     if (!projectedOnceRef.current && screenElRef.current) {
@@ -238,8 +240,8 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
     const time = state.clock.elapsedTime;
     const reactive = isPlaying && isReactiveEnabled;
 
-    // Close showcase proximity (+1.35) when idle; gentle pullback on mobile (+0.55) vs wider (-1.15) on desktop
-    const targetZ = isPlaying ? (isPortrait ? 0.55 : -1.15) : 1.35;
+    // Outer stage buttons hide during play so the 3D phone zooms closer for immersive playback
+    const targetZ = isPlaying ? (isPortrait ? 1.62 : 1.15) : 1.35;
     const floatY = reactive
       ? Math.sin(time * 1.25) * 0.042
       : isPortrait
@@ -335,8 +337,41 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
       }
     }
 
-    // Multi-color edge rim lighting around the phone during playback (excluding green)
-    const colorPhase = time * 0.22;
+    // Multi-color edge rim lighting + glossy black front bezel glow during playback (excluding green)
+    const colorPhase = time * 0.24;
+    if (frontBezelMatRef.current) {
+      if (reactive) {
+        sampleNonGreenRimColor(colorPhase + 0.12, tempColor);
+        frontBezelMatRef.current.emissive.copy(tempColor);
+        frontBezelMatRef.current.emissiveIntensity = 0.26 + bass * 0.72 + energy * 0.48;
+      } else {
+        frontBezelMatRef.current.emissive.set('#000000');
+        frontBezelMatRef.current.emissiveIntensity = 0;
+      }
+    }
+
+    if (screenEl) {
+      if (reactive) {
+        sampleNonGreenRimColor(colorPhase + 0.08, tempColor);
+        sampleNonGreenRimColor(colorPhase + 0.42, tempBezelColorB);
+        const rA = Math.round(tempColor.r * 255);
+        const gA = Math.round(tempColor.g * 255);
+        const bA = Math.round(tempColor.b * 255);
+        const rB = Math.round(tempBezelColorB.r * 255);
+        const gB = Math.round(tempBezelColorB.g * 255);
+        const bB = Math.round(tempBezelColorB.b * 255);
+        const outerSpread = (14 + bass * 20 + energy * 12).toFixed(1);
+        const innerSpread = (10 + mid * 14).toFixed(1);
+        const alphaA = (0.62 + energy * 0.34).toFixed(2);
+        const alphaB = (0.48 + mid * 0.36).toFixed(2);
+        screenEl.style.borderColor = `rgba(${rA}, ${gA}, ${bA}, ${alphaA})`;
+        screenEl.style.boxShadow = `0 0 ${outerSpread}px rgba(${rA}, ${gA}, ${bA}, ${alphaA}), 0 0 ${(Number(outerSpread) * 1.45).toFixed(1)}px rgba(${rB}, ${gB}, ${bB}, ${alphaB}), inset 0 0 ${innerSpread}px rgba(${rA}, ${gA}, ${bA}, 0.55), inset 0 0 24px rgba(0, 0, 0, 0.85)`;
+      } else {
+        screenEl.style.borderColor = 'rgba(255, 255, 255, 0.16)';
+        screenEl.style.boxShadow = 'inset 0 0 24px rgba(0, 0, 0, 0.85)';
+      }
+    }
+
     if (rimLightLeftRef.current) {
       if (reactive) {
         rimLightLeftRef.current.color.copy(sampleNonGreenRimColor(colorPhase, tempColor));
@@ -588,10 +623,13 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
           </>
         )}
 
-        {/* Front Obsidian Ceramic Shield Bezel */}
+        {/* Front Obsidian Ceramic Shield Bezel (glows reactively during music playback) */}
         <mesh geometry={geometries.frontBezel} position={[0, 0, 0.112]}>
           <meshStandardMaterial
+            ref={frontBezelMatRef}
             color="#05050a"
+            emissive="#000000"
+            emissiveIntensity={0}
             metalness={0.32}
             roughness={0.08}
             envMapIntensity={1.35}

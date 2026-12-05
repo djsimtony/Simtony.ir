@@ -3,16 +3,24 @@ import { ArrowLeftRight, Calendar, Clock } from 'lucide-react';
 
 type CalendarSystem = 'gregorian' | 'jalali';
 
-export const TehranClockBadge: React.FC = () => {
+interface TehranClockBadgeProps {
+  paused?: boolean;
+}
+
+export const TehranClockBadge: React.FC<TehranClockBadgeProps> = ({
+  paused = false
+}) => {
   const [now, setNow] = useState<Date>(() => new Date());
   const [calendar, setCalendar] = useState<CalendarSystem>('gregorian');
 
   useEffect(() => {
+    if (paused) return;
+    setNow(new Date());
     const timer = window.setInterval(() => {
       setNow(new Date());
     }, 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [paused]);
 
   const tehranTimeFull = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Tehran',
@@ -57,7 +65,11 @@ export const TehranClockBadge: React.FC = () => {
   const isJalali = calendar === 'jalali';
 
   return (
-    <div className="stage-glass-surface pointer-events-auto ml-auto flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[9.5px] font-semibold text-white sm:gap-2.5 sm:px-3.5 sm:py-1.5 sm:text-xs">
+    <div
+      className={`stage-glass-surface ml-auto flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[9.5px] font-semibold text-white sm:gap-2.5 sm:px-3.5 sm:py-1.5 sm:text-xs ${
+        paused ? 'pointer-events-none' : 'pointer-events-auto'
+      }`}
+    >
       {/* Tehran Live Time */}
       <div
         className="flex items-center gap-1 font-mono tabular-nums text-[#7dd3fc]"

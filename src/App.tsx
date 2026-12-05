@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Smartphone, UserRound } from 'lucide-react';
+import { UserRound } from 'lucide-react';
 import { EPISODES, MIX_META, getEpisodeBySlug } from './data/episodes';
 import type { Episode, MediaMode, YouTubeVideoItem } from './types/mix';
 import { useAudioReactive } from './hooks/useAudioReactive';
@@ -158,7 +158,7 @@ export function App() {
         dedicatedEpisode.seoTitle ??
         `${dedicatedEpisode.title} — ${MIX_META.artist}`;
     } else {
-      document.title = 'SUNLIGHT — DJ SIMTONY | Deep House & Deep Tech Setmix Series';
+      document.title = 'DJ SIMTONY OFFICIAL WEBSITE';
     }
   }, [dedicatedEpisode]);
 
@@ -324,10 +324,19 @@ export function App() {
         isReactiveEnabled={isReactiveEnabled}
       />
 
-      {/* Stage Header: Left Brand + About + Shortcut Guide | Right Live Tehran Time & Gregorian/Shamsi Date */}
-      <header className="pointer-events-none fixed inset-x-2 top-2.5 z-50 flex flex-nowrap items-center justify-between gap-1 sm:inset-x-6 sm:top-5 sm:gap-2">
-        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-          <div className="stage-glass-surface pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-full px-2 py-1 sm:gap-2.5 sm:px-3.5 sm:py-1.5">
+      {/* Stage Header: Left Brand + About | Right Live Tehran Time & Date (auto-hides during playback) */}
+      <header
+        aria-hidden={isPlaying}
+        className={`pointer-events-none fixed inset-x-2 top-2.5 z-50 flex flex-nowrap items-center justify-between gap-1 transition-all duration-300 sm:inset-x-6 sm:top-5 sm:gap-2 ${
+          isPlaying ? '-translate-y-5 scale-95 opacity-0' : 'translate-y-0 scale-100 opacity-100'
+        }`}
+      >
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div
+            className={`stage-glass-surface flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 sm:gap-2.5 sm:px-3.5 sm:py-1.5 ${
+              isPlaying ? 'pointer-events-none' : 'pointer-events-auto'
+            }`}
+          >
             <img
               src={MIX_META.logoSrc}
               alt="DJSIMTONY"
@@ -337,34 +346,27 @@ export function App() {
                 e.currentTarget.style.display = 'none';
               }}
             />
-            <span className="whitespace-nowrap font-[family-name:var(--font-display)] text-[9.5px] font-bold tracking-[0.12em] text-white sm:text-xs sm:tracking-[0.22em]">
+            <span className="whitespace-nowrap font-[family-name:var(--font-display)] text-[10px] font-bold tracking-[0.14em] text-white sm:text-xs sm:tracking-[0.22em]">
               {MIX_META.artist}
             </span>
           </div>
 
           <button
             type="button"
+            tabIndex={isPlaying ? -1 : 0}
             onClick={() => setIsAboutOpen(true)}
-            className="stage-glass-surface pointer-events-auto flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 py-1 text-[9.5px] font-bold tracking-wide text-white transition touch-manipulation hover:border-[#7dd3fc]/60 hover:shadow-[0_4px_18px_rgba(236,72,153,0.35)] focus-visible:outline-2 focus-visible:outline-[#7dd3fc] sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-xs"
+            className={`stage-glass-surface flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold tracking-wide text-white transition touch-manipulation hover:border-[#7dd3fc]/60 hover:shadow-[0_4px_18px_rgba(236,72,153,0.35)] focus-visible:outline-2 focus-visible:outline-[#7dd3fc] sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-xs ${
+              isPlaying ? 'pointer-events-none' : 'pointer-events-auto'
+            }`}
           >
             <UserRound className="h-3 w-3 text-[#f472b6] sm:h-3.5 sm:w-3.5" />
             <span>About</span>
           </button>
-
-          <button
-            type="button"
-            onClick={() => setIsShortcutOpen(true)}
-            title="آموزش افزودن سایت به صفحه اصلی گوشی"
-            aria-label="Add App Shortcut Guide"
-            className="stage-glass-surface pointer-events-auto flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2 py-1 text-[9.5px] font-bold tracking-wide text-white transition touch-manipulation hover:border-[#7dd3fc]/60 hover:shadow-[0_4px_18px_rgba(56,189,248,0.35)] focus-visible:outline-2 focus-visible:outline-[#7dd3fc] sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs"
-          >
-            <Smartphone className="h-3 w-3 text-[#7dd3fc] sm:h-3.5 sm:w-3.5" />
-            <span className="sm:hidden">App</span>
-            <span className="hidden sm:inline">Add App</span>
-          </button>
         </div>
 
-        <TehranClockBadge />
+        <div className={isPlaying ? 'pointer-events-none' : 'pointer-events-auto'}>
+          <TehranClockBadge paused={isPlaying} />
+        </div>
       </header>
 
       {/* Framed 3D Matte Pink iPhone 18 Pro Max Stage */}
@@ -447,8 +449,11 @@ export function App() {
         />
       )}
 
-      {/* Social Links Dock Below the 3D Phone */}
-      <SocialDock />
+      {/* Social Links & App Shortcut Dock Below the 3D Phone (auto-hides during playback) */}
+      <SocialDock
+        hidden={isPlaying}
+        onOpenShortcutGuide={() => setIsShortcutOpen(true)}
+      />
 
       {/* Crawlable Setmix Episode Index Links for Search Engines */}
       <nav aria-label="Setmix Pages" className="sr-only">

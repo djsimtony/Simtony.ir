@@ -70,7 +70,7 @@ export const ShortcutGuideModal: React.FC<ShortcutGuideModalProps> = ({
               }
               className="truncate text-sm font-bold text-white sm:text-base"
             >
-              {isPersian ? 'نصب شورتکات سایت روی گوشی' : 'Add SUNLIGHT to Home Screen'}
+              {isPersian ? 'نصب شورتکات DJ SIMTONY روی گوشی' : 'Add DJ SIMTONY to Home Screen'}
             </h2>
           </div>
 
@@ -110,11 +110,11 @@ export const ShortcutGuideModal: React.FC<ShortcutGuideModalProps> = ({
           <p className="rounded-2xl border border-white/15 bg-white/[0.05] p-3.5 text-xs sm:text-sm">
             {isPersian ? (
               <>
-                می‌توانید سایت <strong className="text-[#7dd3fc]">SUNLIGHT</strong> را به صفحه اصلی گوشی خود اضافه کنید تا آیکون آن بین اپلیکیشن‌هایتان قرار بگیرد و همیشه با یک لمس مثل یک اپ مستقل باز شود.
+                می‌توانید سایت <strong className="text-[#7dd3fc]">DJ SIMTONY</strong> را به صفحه اصلی گوشی خود اضافه کنید تا آیکون آن بین اپلیکیشن‌هایتان قرار بگیرد و همیشه با یک لمس مثل یک اپ مستقل باز شود.
               </>
             ) : (
               <>
-                You can add <strong className="text-[#7dd3fc]">SUNLIGHT</strong> to your phone&apos;s home screen so its icon appears right alongside your apps and launches fullscreen with one tap.
+                You can add <strong className="text-[#7dd3fc]">DJ SIMTONY</strong> to your phone&apos;s home screen so its icon appears right alongside your apps and launches fullscreen with one tap.
               </>
             )}
           </p>
