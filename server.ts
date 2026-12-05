@@ -57,33 +57,33 @@ function getBaseOrigin(req: express.Request): string {
 }
 
 function buildEpisodeSeoHead(episode: Episode, origin: string): string {
-  const canonicalUrl = `${origin}/podcast/${episode.slug}`;
+  const canonicalUrl = `${origin}/setmix/${episode.slug}`;
   const title = episode.seoTitle ?? `${episode.title} — ${MIX_META.artist}`;
   const description = episode.seoDescription ?? episode.subtitle;
   const coverImage = MIX_META.coverSrc;
 
   const jsonLd = {
     '@context': 'https://schema.org',
-    '@type': 'PodcastEpisode',
+    '@type': 'MusicPlaylist',
     name: episode.title,
-    episodeNumber: episode.partNumber,
     datePublished: episode.releaseDate,
     description: episode.descriptionEn?.join(' ') ?? description,
     url: canonicalUrl,
     image: coverImage,
+    numTracks: episode.tracklist?.length ?? 0,
     associatedMedia: episode.audioSrc
       ? {
-          '@type': 'MediaObject',
+          '@type': 'AudioObject',
           contentUrl: episode.audioSrc,
           encodingFormat: 'audio/mpeg'
         }
       : undefined,
-    partOfSeries: {
-      '@type': 'PodcastSeries',
-      name: MIX_META.title,
+    isPartOf: {
+      '@type': 'CreativeWorkSeries',
+      name: `${MIX_META.title} SETMIX SERIES`,
       url: origin
     },
-    author: {
+    creator: {
       '@type': 'Person',
       name: 'Samaneh Beikzadeh',
       alternateName: MIX_META.artist
@@ -100,7 +100,7 @@ function buildEpisodeSeoHead(episode: Episode, origin: string): string {
     <title>${escapeHtmlAttr(title)}</title>
     <meta name="description" content="${escapeHtmlAttr(description)}" />
     <link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />
-    <meta property="og:type" content="music.song" />
+    <meta property="og:type" content="music.playlist" />
     <meta property="og:site_name" content="${escapeHtmlAttr(`${MIX_META.title} — ${MIX_META.artist}`)}" />
     <meta property="og:url" content="${escapeHtmlAttr(canonicalUrl)}" />
     <meta property="og:title" content="${escapeHtmlAttr(title)}" />
@@ -116,7 +116,7 @@ function buildEpisodeSeoHead(episode: Episode, origin: string): string {
 }
 
 function buildEpisodeCrawlableNoscript(episode: Episode, origin: string): string {
-  const canonicalUrl = `${origin}/podcast/${episode.slug}`;
+  const canonicalUrl = `${origin}/setmix/${episode.slug}`;
   const tracksHtml = (episode.tracklist ?? [])
     .map((t) => `<li>${escapeHtmlAttr(t)}</li>`)
     .join('');
@@ -399,7 +399,7 @@ async function startServer() {
     res.type('text/plain').send(`User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`);
   });
 
-  // Dynamic XML Sitemap indexing main showcase & every dedicated podcast episode page
+  // Dynamic XML Sitemap indexing main showcase & every dedicated setmix episode page
   app.get('/sitemap.xml', (req, res) => {
     const origin = getBaseOrigin(req);
     const urls = [
@@ -410,7 +410,7 @@ async function startServer() {
         priority: '1.0'
       },
       ...EPISODES.filter((ep) => ep.released).map((ep) => ({
-        loc: `${origin}/podcast/${ep.slug}`,
+        loc: `${origin}/setmix/${ep.slug}`,
         lastmod: ep.releaseDate,
         changefreq: 'monthly',
         priority: '0.9'
@@ -427,6 +427,11 @@ async function startServer() {
     res.type('application/xml').send(xml);
   });
 
+  // Legacy redirect from /podcast/:slug to /setmix/:slug
+  app.get('/podcast/:slug', (req, res) => {
+    res.redirect(301, `/setmix/${encodeURIComponent(req.params.slug)}`);
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -434,8 +439,8 @@ async function startServer() {
       appType: 'spa'
     });
 
-    // Serve dedicated crawlable HTML per podcast slug in dev mode
-    app.get('/podcast/:slug', async (req, res, next) => {
+    // Serve dedicated crawlable HTML per setmix slug in dev mode
+    app.get('/setmix/:slug', async (req, res, next) => {
       try {
         const episode = getEpisodeBySlug(req.params.slug);
         if (!episode) {
@@ -457,8 +462,8 @@ async function startServer() {
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
 
-    // Serve dedicated crawlable HTML per podcast slug in production
-    app.get('/podcast/:slug', (req, res, next) => {
+    // Serve dedicated crawlable HTML per setmix slug in production
+    app.get('/setmix/:slug', (req, res, next) => {
       const indexFile = path.join(distDir, 'index.html');
       if (!fs.existsSync(indexFile)) {
         return res.status(404).send('Build not found. Run npm run build first.');

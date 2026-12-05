@@ -102,7 +102,7 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
         type="button"
         onClick={onOpenArtwork}
         title="Tap to enlarge artwork"
-        aria-label="Enlarge Podcast Artwork"
+        aria-label="Enlarge Setmix Artwork"
         className={`group relative shrink-0 cursor-pointer overflow-hidden rounded-2xl border border-white/30 ring-1 ring-[#ec4899]/35 shadow-[0_10px_28px_rgba(16,6,20,0.7)] transition touch-manipulation hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-[#7dd3fc] ${
           isPortrait ? 'h-24 w-24' : 'h-28 w-28'
         }`}
@@ -135,11 +135,11 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
         </span>
       </button>
 
-      {/* Clickable Now-Playing Details -> Opens Full Enlarged Podcast Details Modal (Speed/BPM Removed) */}
+      {/* Clickable Now-Playing Details -> Opens Full Enlarged Setmix Details Modal */}
       <button
         type="button"
         onClick={() => onOpenDetails(activeEpisode)}
-        title="Tap to view podcast story & details"
+        title="Tap to view setmix story & details"
         aria-label={`View full details for ${activeEpisode.title}`}
         className="group min-w-0 flex-1 cursor-pointer rounded-xl p-1 text-left transition touch-manipulation hover:bg-white/[0.06] focus-visible:outline-2 focus-visible:outline-[#7dd3fc]"
       >

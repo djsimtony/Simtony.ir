@@ -10,7 +10,9 @@ import { PhoneScene } from './components/stage/PhoneScene';
 import { SocialDock } from './components/stage/SocialDock';
 import { AboutModal } from './components/stage/AboutModal';
 import { ArtworkLightboxModal } from './components/stage/ArtworkLightboxModal';
-import { PodcastDetailsModal } from './components/stage/PodcastDetailsModal';
+import { SetmixDetailsModal } from './components/stage/SetmixDetailsModal';
+import { SetmixDedicatedPage } from './components/stage/SetmixDedicatedPage';
+import { TehranClockBadge } from './components/stage/TehranClockBadge';
 import { LogoBootScreen } from './components/player/LogoBootScreen';
 import { MusicPlayerUI } from './components/player/MusicPlayerUI';
 import { VideoPlayerUI } from './components/player/VideoPlayerUI';
@@ -23,24 +25,25 @@ const VIDEO_REFRESH_INTERVAL_MS = 180_000;
 
 function matchEpisodeFromLocation(): Episode | undefined {
   if (typeof window === 'undefined') return undefined;
-  const match = window.location.pathname.match(/^\/podcast\/([^/]+)\/?$/i);
+  const match = window.location.pathname.match(/^\/(?:setmix|podcast)\/([^/]+)\/?$/i);
   if (!match) return undefined;
   return getEpisodeBySlug(decodeURIComponent(match[1]));
 }
 
 export function App() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const initialPodcast = matchEpisodeFromLocation();
+  const initialSetmix = matchEpisodeFromLocation();
 
-  const [showEntryLauncher, setShowEntryLauncher] = useState(!initialPodcast);
+  const [showEntryLauncher, setShowEntryLauncher] = useState(!initialSetmix);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [isArtworkOpen, setIsArtworkOpen] = useState(false);
-  const [detailsEpisode, setDetailsEpisode] = useState<Episode | null>(
-    initialPodcast ?? null
+  const [detailsEpisode, setDetailsEpisode] = useState<Episode | null>(null);
+  const [dedicatedEpisode, setDedicatedEpisode] = useState<Episode | null>(
+    initialSetmix ?? null
   );
   const [mediaMode, setMediaMode] = useState<MediaMode>('music');
   const [activeEpisode, setActiveEpisode] = useState<Episode>(
-    initialPodcast ?? EPISODES[0]
+    initialSetmix ?? EPISODES[0]
   );
   const [isPlaying, setIsPlaying] = useState(false);
   const [isReactiveEnabled, setIsReactiveEnabled] = useState(true);
@@ -94,7 +97,7 @@ export function App() {
     return () => window.clearInterval(interval);
   }, [syncYouTubeChannel]);
 
-  // Keep client-side SEO title/canonical synced with dedicated podcast route & browser history
+  // Keep client-side SEO title/canonical synced with dedicated setmix route & browser history
   useEffect(() => {
     const onPopState = () => {
       const matched = matchEpisodeFromLocation();
@@ -102,9 +105,10 @@ export function App() {
         setActiveEpisode(matched);
         setMediaMode('music');
         setShowEntryLauncher(false);
-        setDetailsEpisode(matched);
-      } else {
         setDetailsEpisode(null);
+        setDedicatedEpisode(matched);
+      } else {
+        setDedicatedEpisode(null);
       }
     };
     window.addEventListener('popstate', onPopState);
@@ -112,17 +116,14 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    const isOnDedicatedPodcastPage =
-      typeof window !== 'undefined' &&
-      /^\/podcast\/[^/]+\/?$/i.test(window.location.pathname);
-
-    if (isOnDedicatedPodcastPage) {
+    if (dedicatedEpisode) {
       document.title =
-        activeEpisode.seoTitle ?? `${activeEpisode.title} — ${MIX_META.artist}`;
+        dedicatedEpisode.seoTitle ??
+        `${dedicatedEpisode.title} — ${MIX_META.artist}`;
     } else {
-      document.title = 'SUNLIGHT — DJ SIMTONY | Deep House & Deep Tech Mix Series';
+      document.title = 'SUNLIGHT — DJ SIMTONY | Deep House & Deep Tech Setmix Series';
     }
-  }, [activeEpisode, detailsEpisode]);
+  }, [dedicatedEpisode]);
 
   // Sync volume & mute to <audio>
   useEffect(() => {
@@ -203,25 +204,25 @@ export function App() {
     [activeEpisode.id, handleTogglePlay]
   );
 
-  const handleOpenDedicatedPodcastPage = useCallback((episode: Episode) => {
-    const targetPath = `/podcast/${episode.slug}`;
+  const handleOpenDedicatedSetmixPage = useCallback((episode: Episode) => {
+    const targetPath = `/setmix/${episode.slug}`;
     if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath);
     }
     setActiveEpisode(episode);
     setMediaMode('music');
     setShowEntryLauncher(false);
-    setDetailsEpisode(episode);
+    setDetailsEpisode(null);
+    setDedicatedEpisode(episode);
   }, []);
 
-  const handleCloseDetailsModal = useCallback(() => {
-    setDetailsEpisode(null);
+  const handleBackToStage = useCallback(() => {
+    setDedicatedEpisode(null);
     if (
       typeof window !== 'undefined' &&
-      /^\/podcast\/[^/]+\/?$/i.test(window.location.pathname)
+      /^\/(?:setmix|podcast)\/[^/]+\/?$/i.test(window.location.pathname)
     ) {
       window.history.pushState({}, '', '/');
-      document.title = 'SUNLIGHT — DJ SIMTONY | Deep House & Deep Tech Mix Series';
     }
   }, []);
 
@@ -286,31 +287,35 @@ export function App() {
         isReactiveEnabled={isReactiveEnabled}
       />
 
-      {/* Minimal Stage Header (Left Brand + About Button) */}
-      <header className="pointer-events-none fixed left-4 top-3 z-30 flex items-center gap-2 sm:left-6 sm:top-5">
-        <div className="stage-glass-surface pointer-events-auto flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 sm:gap-2.5 sm:px-3.5">
-          <img
-            src={MIX_META.logoSrc}
-            alt="DJSIMTONY"
-            referrerPolicy="no-referrer"
-            className="h-4 w-4 rounded-full object-cover sm:h-5 sm:w-5"
-            onError={(e) => {
-              e.currentTarget.style.display = 'none';
-            }}
-          />
-          <span className="whitespace-nowrap font-[family-name:var(--font-display)] text-[11px] font-bold tracking-[0.22em] text-white sm:text-xs">
-            {MIX_META.artist}
-          </span>
+      {/* Stage Header: Left Brand + About | Right Live Tehran Time & Gregorian/Shamsi Date */}
+      <header className="pointer-events-none fixed inset-x-2.5 top-2.5 z-50 flex flex-wrap items-center justify-between gap-1.5 sm:inset-x-6 sm:top-5 sm:gap-2">
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="stage-glass-surface pointer-events-auto flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 sm:gap-2.5 sm:px-3.5 sm:py-1.5">
+            <img
+              src={MIX_META.logoSrc}
+              alt="DJSIMTONY"
+              referrerPolicy="no-referrer"
+              className="h-3.5 w-3.5 rounded-full object-cover sm:h-5 sm:w-5"
+              onError={(e) => {
+                e.currentTarget.style.display = 'none';
+              }}
+            />
+            <span className="whitespace-nowrap font-[family-name:var(--font-display)] text-[10px] font-bold tracking-[0.16em] text-white sm:text-xs sm:tracking-[0.22em]">
+              {MIX_META.artist}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setIsAboutOpen(true)}
+            className="stage-glass-surface pointer-events-auto flex shrink-0 cursor-pointer items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold tracking-wide text-white transition touch-manipulation hover:border-[#7dd3fc]/60 hover:shadow-[0_4px_18px_rgba(236,72,153,0.35)] focus-visible:outline-2 focus-visible:outline-[#7dd3fc] sm:gap-1.5 sm:px-3.5 sm:py-1.5 sm:text-xs"
+          >
+            <UserRound className="h-3 w-3 text-[#f472b6] sm:h-3.5 sm:w-3.5" />
+            <span>About</span>
+          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setIsAboutOpen(true)}
-          className="stage-glass-surface pointer-events-auto flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold tracking-wide text-white transition touch-manipulation hover:border-[#7dd3fc]/60 hover:shadow-[0_4px_18px_rgba(236,72,153,0.35)] focus-visible:outline-2 focus-visible:outline-[#7dd3fc] sm:px-3.5 sm:text-xs"
-        >
-          <UserRound className="h-3.5 w-3.5 text-[#f472b6]" />
-          <span>About</span>
-        </button>
+        <TehranClockBadge />
       </header>
 
       {/* Framed 3D Matte Pink iPhone 18 Pro Max Stage */}
@@ -352,7 +357,7 @@ export function App() {
               onModeChange={handleModeChange}
               onToggleReactive={handleToggleReactive}
               onOpenArtwork={() => setIsArtworkOpen(true)}
-              onOpenDetails={(ep) => handleOpenDedicatedPodcastPage(ep)}
+              onOpenDetails={(ep) => setDetailsEpisode(ep)}
             />
           ) : (
             <VideoPlayerUI
@@ -372,28 +377,49 @@ export function App() {
         </div>
       </PhoneScene>
 
+      {/* Dedicated Full-Page Crawlable Setmix View (/setmix/:slug) */}
+      {dedicatedEpisode && (
+        <SetmixDedicatedPage
+          episode={dedicatedEpisode}
+          isPlaying={isPlaying}
+          isActiveEpisode={dedicatedEpisode.id === activeEpisode.id}
+          currentTime={currentTime}
+          duration={duration}
+          onTogglePlay={() => {
+            if (dedicatedEpisode.id !== activeEpisode.id) {
+              setActiveEpisode(dedicatedEpisode);
+              setCurrentTime(0);
+            }
+            void handleTogglePlay();
+          }}
+          onSeek={handleSeek}
+          onOpenArtwork={() => setIsArtworkOpen(true)}
+          onBackToStage={handleBackToStage}
+        />
+      )}
+
       {/* Social Links Dock Below the 3D Phone */}
       <SocialDock />
 
-      {/* Crawlable Podcast Episode Index Links for Search Engines */}
-      <nav aria-label="Podcast Pages" className="sr-only">
+      {/* Crawlable Setmix Episode Index Links for Search Engines */}
+      <nav aria-label="Setmix Pages" className="sr-only">
         {EPISODES.filter((ep) => ep.released).map((ep) => (
-          <a key={ep.id} href={`/podcast/${ep.slug}`}>
+          <a key={ep.id} href={`/setmix/${ep.slug}`}>
             {ep.title} — {MIX_META.artist}
           </a>
         ))}
       </nav>
 
-      {/* Enlarged Podcast Cover Artwork Lightbox */}
+      {/* Enlarged Setmix Cover Artwork Lightbox */}
       <ArtworkLightboxModal
         open={isArtworkOpen}
-        episode={activeEpisode}
+        episode={dedicatedEpisode ?? activeEpisode}
         onClose={() => setIsArtworkOpen(false)}
       />
 
-      {/* Enlarged Podcast Description & Details Modal (English / فارسی) */}
+      {/* Quick Setmix Description & Details Modal (English / فارسی) */}
       {detailsEpisode && (
-        <PodcastDetailsModal
+        <SetmixDetailsModal
           open={Boolean(detailsEpisode)}
           episode={detailsEpisode}
           isPlaying={isPlaying}
@@ -405,8 +431,8 @@ export function App() {
             }
             void handleTogglePlay();
           }}
-          onOpenDedicatedPage={handleOpenDedicatedPodcastPage}
-          onClose={handleCloseDetailsModal}
+          onOpenDedicatedPage={handleOpenDedicatedSetmixPage}
+          onClose={() => setDetailsEpisode(null)}
         />
       )}
 

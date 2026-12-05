@@ -35,7 +35,7 @@ export const ArtworkLightboxModal: React.FC<ArtworkLightboxModalProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
     >
       <div className="liquid-glass relative flex w-full max-w-[440px] flex-col items-center rounded-3xl p-4 text-white shadow-[0_24px_80px_rgba(236,72,153,0.4)] sm:p-5">
         <button

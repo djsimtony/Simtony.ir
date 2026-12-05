@@ -23,7 +23,7 @@ export const EpisodeList: React.FC<EpisodeListProps> = ({
     <div className="flex min-h-0 flex-col">
       <div className="mb-1.5 flex items-center justify-between px-0.5 text-[11px] font-bold tracking-[0.14em] text-white">
         <span>PLAY LIST</span>
-        <span className="text-[#7dd3fc]">EP 01</span>
+        <span className="text-[#7dd3fc]">SETMIX SERIES</span>
       </div>
 
       <div className="glass-scroll flex flex-col gap-1.5 overflow-y-auto pr-0.5">
@@ -40,7 +40,7 @@ export const EpisodeList: React.FC<EpisodeListProps> = ({
                   ? isActive
                     ? 'liquid-glass border-[#7dd3fc]/65 shadow-[0_0_20px_rgba(56,189,248,0.22)]'
                     : 'liquid-glass-subtle hover:border-white/40'
-                  : 'liquid-glass-subtle opacity-60'
+                  : 'liquid-glass-subtle opacity-75'
               }`}
             >
               {/* Left Interactive Episode Selector */}
@@ -70,7 +70,7 @@ export const EpisodeList: React.FC<EpisodeListProps> = ({
                       <Play className="h-4 w-4 translate-x-[0.5px] fill-current" />
                     )
                   ) : (
-                    <Lock className="h-3.5 w-3.5" />
+                    <Lock className="h-3.5 w-3.5 text-[#f472b6]" />
                   )}
                 </span>
 
@@ -86,7 +86,7 @@ export const EpisodeList: React.FC<EpisodeListProps> = ({
                         </span>
                         <span
                           className={`shrink-0 text-[10px] font-semibold ${
-                            isReleased ? 'text-[#7dd3fc]' : 'text-white'
+                            isReleased ? 'text-[#7dd3fc]' : 'text-[#f472b6]'
                           }`}
                         >
                           {isReleased
@@ -104,9 +104,9 @@ export const EpisodeList: React.FC<EpisodeListProps> = ({
                 </span>
               </button>
 
-              {/* Right Duration + Tracklist + Download Actions */}
+              {/* Right Duration + Tracklist + Download / Coming Soon Actions */}
               <div className="ml-2 flex shrink-0 items-center gap-1.5">
-                {!isPortrait && (
+                {!isPortrait && isReleased && (
                   <span className="mr-0.5 font-mono text-[10px] font-medium tabular-nums text-white">
                     {ep.durationLabel}
                   </span>
@@ -139,15 +139,14 @@ export const EpisodeList: React.FC<EpisodeListProps> = ({
                     <span>Download</span>
                   </a>
                 ) : !isReleased ? (
-                  <button
-                    type="button"
-                    disabled
-                    title="Coming Soon"
-                    className="flex h-7 shrink-0 cursor-not-allowed items-center gap-1 whitespace-nowrap rounded-lg border border-white/15 bg-white/5 px-2.5 text-[10px] font-medium text-white"
+                  <span
+                    className={`flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[#f472b6]/40 bg-[#ec4899]/15 font-semibold text-[#fbcfe8] ${
+                      isPortrait ? 'h-8 px-2.5 text-[10px]' : 'h-7 px-2.5 text-[10px]'
+                    }`}
                   >
-                    <Lock className="h-3 w-3" />
-                    <span>Locked</span>
-                  </button>
+                    <Lock className="h-3 w-3 text-[#f472b6]" />
+                    <span>Coming Soon</span>
+                  </span>
                 ) : null}
               </div>
             </div>

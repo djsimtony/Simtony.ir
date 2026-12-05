@@ -146,7 +146,7 @@ export const AmbientGlow: React.FC<AmbientGlowProps> = ({
       <div className="absolute inset-0 flex items-center justify-center">
         <div
           ref={pinkBloomRef}
-          className="h-[34rem] w-[54rem] rounded-full blur-[110px] transition-opacity duration-300 will-change-transform"
+          className="h-[34rem] w-[54rem] rounded-full blur-[56px] transition-opacity duration-300 will-change-transform"
           style={{
             background:
               'radial-gradient(ellipse at center, rgba(236, 72, 153, 0.68) 0%, rgba(131, 24, 67, 0.48) 46%, transparent 76%)'
@@ -158,7 +158,7 @@ export const AmbientGlow: React.FC<AmbientGlowProps> = ({
       <div className="absolute inset-0 flex items-center justify-center">
         <div
           ref={blueBloomRef}
-          className="h-[28rem] w-[46rem] rounded-full blur-[95px] transition-opacity duration-300 will-change-transform"
+          className="h-[28rem] w-[46rem] rounded-full blur-[48px] transition-opacity duration-300 will-change-transform"
           style={{
             background:
               'radial-gradient(ellipse at 55% 50%, rgba(56, 189, 248, 0.62) 0%, rgba(96, 165, 250, 0.44) 48%, transparent 76%)'
@@ -170,7 +170,7 @@ export const AmbientGlow: React.FC<AmbientGlowProps> = ({
       <div className="absolute inset-0 flex items-center justify-center">
         <div
           ref={auraRingRef}
-          className="h-[28rem] w-[45rem] rounded-full blur-[50px] will-change-transform"
+          className="h-[28rem] w-[45rem] rounded-full blur-[24px] will-change-transform"
           style={{
             background:
               'conic-gradient(from 0deg, rgba(236,72,153,0.72), rgba(56,189,248,0.72), rgba(244,63,94,0.68), rgba(96,165,250,0.72), rgba(245,158,11,0.62), rgba(244,114,182,0.72), rgba(236,72,153,0.72))'

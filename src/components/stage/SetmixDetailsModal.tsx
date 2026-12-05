@@ -12,7 +12,7 @@ import {
 import { MIX_META } from '../../data/episodes';
 import type { Episode } from '../../types/mix';
 
-interface PodcastDetailsModalProps {
+interface SetmixDetailsModalProps {
   open: boolean;
   episode: Episode;
   isPlaying: boolean;
@@ -22,7 +22,7 @@ interface PodcastDetailsModalProps {
   onClose: () => void;
 }
 
-export const PodcastDetailsModal: React.FC<PodcastDetailsModalProps> = ({
+export const SetmixDetailsModal: React.FC<SetmixDetailsModalProps> = ({
   open,
   episode,
   isPlaying,
@@ -51,11 +51,11 @@ export const PodcastDetailsModal: React.FC<PodcastDetailsModalProps> = ({
     : (episode.descriptionEn ?? [episode.subtitle]);
   const hashtags = isPersian ? episode.hashtagsFa : episode.hashtagsEn;
 
-  const podcastPath = `/podcast/${episode.slug}`;
+  const setmixPath = `/setmix/${episode.slug}`;
   const shareUrl =
     typeof window !== 'undefined'
-      ? `${window.location.origin}${podcastPath}`
-      : podcastPath;
+      ? `${window.location.origin}${setmixPath}`
+      : setmixPath;
 
   const handleCopyShare = async () => {
     try {
@@ -75,7 +75,7 @@ export const PodcastDetailsModal: React.FC<PodcastDetailsModalProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-3 backdrop-blur-md sm:p-5"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 backdrop-blur-[2px] sm:p-5"
     >
       <div
         className="liquid-glass relative flex max-h-[88dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl p-4 text-white shadow-[0_24px_80px_rgba(236,72,153,0.38)] sm:p-6"
@@ -95,7 +95,7 @@ export const PodcastDetailsModal: React.FC<PodcastDetailsModalProps> = ({
             />
             <div className="min-w-0 flex-1">
               <div className="text-[10px] font-bold tracking-[0.18em] text-[#f472b6]">
-                EP {episode.partNumber} · {episode.durationLabel}
+                SETMIX EP {episode.partNumber} · {episode.durationLabel}
               </div>
               <h2 className="mt-0.5 truncate bg-gradient-to-r from-white via-[#fbcfe8] to-[#7dd3fc] bg-clip-text font-[family-name:var(--font-display)] text-lg font-extrabold tracking-wide text-transparent sm:text-xl">
                 {episode.title}
@@ -121,7 +121,7 @@ export const PodcastDetailsModal: React.FC<PodcastDetailsModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Close Podcast Details"
+              aria-label="Close Setmix Details"
               className="liquid-glass-subtle flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl text-white transition touch-manipulation hover:border-white/45 focus-visible:outline-2 focus-visible:outline-[#7dd3fc]"
             >
               <X className="h-4 w-4" />
@@ -184,7 +184,7 @@ export const PodcastDetailsModal: React.FC<PodcastDetailsModalProps> = ({
           )}
         </div>
 
-        {/* Bottom Actions: Play/Pause + Copy Link + Dedicated SEO Podcast URL */}
+        {/* Bottom Actions: Play/Pause + Copy Link + Dedicated SEO Setmix Page */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/15 pt-3.5">
           <button
             type="button"
@@ -194,12 +194,12 @@ export const PodcastDetailsModal: React.FC<PodcastDetailsModalProps> = ({
             {isActiveEpisode && isPlaying ? (
               <>
                 <Pause className="h-4 w-4 fill-current" />
-                <span>Pause Podcast</span>
+                <span>Pause Setmix</span>
               </>
             ) : (
               <>
                 <Play className="h-4 w-4 fill-current" />
-                <span>Play Podcast</span>
+                <span>Play Setmix</span>
               </>
             )}
           </button>
@@ -224,14 +224,14 @@ export const PodcastDetailsModal: React.FC<PodcastDetailsModalProps> = ({
             </button>
 
             <a
-              href={podcastPath}
+              href={setmixPath}
               onClick={(e) => {
                 e.preventDefault();
                 onOpenDedicatedPage(episode);
               }}
-              className="liquid-glass-subtle flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold text-[#7dd3fc] transition touch-manipulation hover:border-[#7dd3fc]/60 focus-visible:outline-2 focus-visible:outline-[#7dd3fc]"
+              className="liquid-glass-subtle flex h-9 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-semibold text-[#7dd3fc] transition touch-manipulation hover:border-[#7dd3fc]/60 focus-visible:outline-2 focus-visible:outline-[#7dd3fc]"
             >
-              <span>Podcast Page</span>
+              <span>Setmix Page</span>
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
           </div>

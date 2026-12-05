@@ -63,7 +63,7 @@ export const AboutModal: React.FC<AboutModalProps> = ({ open, onClose }) => {
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4 backdrop-blur-[2px]"
     >
       <div
         className="liquid-glass relative flex max-h-[86dvh] w-full max-w-2xl flex-col overflow-hidden rounded-3xl p-5 text-white shadow-[0_24px_80px_rgba(236,72,153,0.35)] sm:p-6"
