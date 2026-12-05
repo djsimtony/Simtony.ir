@@ -6,7 +6,7 @@ export const MIX_META = {
   edition: 'EP 01',
   coverSrc:
     'https://solahangs.ir/wp-content/uploads/2026/09/DJ-Simtony-Sunlight-1-podcast.jpg.webp',
-  logoSrc: './logo.png'
+  logoSrc: '/logo.png'
 } as const;
 
 export const SUNLIGHT_EP01_TRACKLIST: string[] = [
@@ -31,16 +31,36 @@ export const SUNLIGHT_EP01_TRACKLIST: string[] = [
 export const EPISODES: Episode[] = [
   {
     id: 'sunlight-ep-01',
+    slug: 'sunlight-ep-01',
     partNumber: '01',
     title: 'SUNLIGHT EP 01',
     subtitle: 'Melodic Dusk & Peak Horizon',
     durationLabel: '19:50',
+    releaseDate: '2026-09-01',
     released: true,
     audioSrc:
       'https://solahangs.musitraf.com/Podcast/1405/06/DJ%20Simtony/320/DJ%20Simtony%20-%20%20Sunlight%201%20Podcast%20%28320%29.mp3',
     downloadFilename: 'DJ Simtony - Sunlight EP 01 (320).mp3',
-    bpm: '124 BPM',
     tag: 'Released',
+    seoTitle: 'SUNLIGHT EP 01 — DJ SIMTONY | Deep House & Deep Tech Podcast Mix',
+    seoDescription:
+      'Listen to Sunlight 01 by DJ SIMTONY — a Deep House & Deep Tech journey from Melodic Dusk into Peak Horizon featuring classics and Persian favorites.',
+    descriptionEn: [
+      'Sunlight 01 marks the debut episode of a new DJ mix series by DJ SIMTONY—a deeply personal journey blending the warm pulse of Deep House and Deep Tech with the atmospheric, emotional shift from Melodic Dusk into Peak Horizon. Crafted with quiet devotion and shaped by the lingering memory of a beloved companion, Tony, this set weaves timeless classics and Persian favorites into seamless, late-evening electronic grooves.',
+      'From soulful, nostalgic vocals to driving underground rhythms, every transition is designed to carry you smoothly from golden hour reflections straight into peak-time energy. Press play, let the music breathe, and immerse yourself in the story.'
+    ],
+    hashtagsEn:
+      '#DJSIMTONY #Sunlight01 #DeepHouse #DeepTech #MelodicHouse #DJSet #PersianRemix',
+    descriptionFa: [
+      'پادکست Sunlight 01 نخستین قسمت از مجموعه ست میکس‌های DJ SIMTONY است؛ سفری موسیقایی و صمیمی که ضرباهنگ گرم Deep House و Deep Tech را با اتمسفر احساسی Melodic Dusk و انرژی اوج‌گیرنده Peak Horizon پیوند می‌دهد. این مجموعه با عشقی آرام و به یاد همراه همیشگی و دوست‌داشتنی، «تونی»، شکل گرفته و ترکیبی از آثار ماندگار جهانی و قطعات خاطره‌انگیز فارسی را در بستری یکدست و الکترونیک روایت می‌کند.',
+      'از وکال‌های عمیق و نوستالژیک گرفته تا ریتم‌های کوبنده و مدرن، تمام ترنزیشن‌های این ست طوری چیده شده‌اند که شما را از آرامش غروب به اوج انرژی شبانه ببرند. هدفون‌ها را بگذارید، پلی کنید و با جریان موسیقی همراه شوید.'
+    ],
+    hashtagsFa:
+      '#DJSIMTONY #Sunlight01 #DeepHouse #DeepTech #پادکست_موزیک #دیپ_هاوس #میکس',
     tracklist: SUNLIGHT_EP01_TRACKLIST
   }
 ];
+
+export function getEpisodeBySlug(slug: string): Episode | undefined {
+  return EPISODES.find((ep) => ep.slug === slug || ep.id === slug);
+}

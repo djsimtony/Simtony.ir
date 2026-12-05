@@ -236,8 +236,8 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
     const time = state.clock.elapsedTime;
     const reactive = isPlaying && isReactiveEnabled;
 
-    // Close showcase proximity (+1.35) when idle, pulling smoothly back (-1.15) on playback
-    const targetZ = isPlaying ? -1.15 : 1.35;
+    // Close showcase proximity (+1.35) when idle; gentle pullback on mobile (+0.55) vs wider (-1.15) on desktop
+    const targetZ = isPlaying ? (isPortrait ? 0.55 : -1.15) : 1.35;
     const floatY = reactive
       ? Math.sin(time * 1.25) * 0.042
       : isPortrait

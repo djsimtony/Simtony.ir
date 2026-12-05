@@ -2,6 +2,8 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { EPISODES, MIX_META, getEpisodeBySlug } from './src/data/episodes.ts';
+import type { Episode } from './src/types/mix.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = 3000;
@@ -35,6 +37,131 @@ function decodeXmlEntities(input: string): string {
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .replace(/&#x27;/g, "'");
+}
+
+function escapeHtmlAttr(input: string): string {
+  return input
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function getBaseOrigin(req: express.Request): string {
+  if (process.env.APP_URL) {
+    return process.env.APP_URL.replace(/\/+$/, '');
+  }
+  const proto = req.get('x-forwarded-proto') || req.protocol || 'https';
+  const host = req.get('host') || `localhost:${PORT}`;
+  return `${proto}://${host}`;
+}
+
+function buildEpisodeSeoHead(episode: Episode, origin: string): string {
+  const canonicalUrl = `${origin}/podcast/${episode.slug}`;
+  const title = episode.seoTitle ?? `${episode.title} — ${MIX_META.artist}`;
+  const description = episode.seoDescription ?? episode.subtitle;
+  const coverImage = MIX_META.coverSrc;
+
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'PodcastEpisode',
+    name: episode.title,
+    episodeNumber: episode.partNumber,
+    datePublished: episode.releaseDate,
+    description: episode.descriptionEn?.join(' ') ?? description,
+    url: canonicalUrl,
+    image: coverImage,
+    associatedMedia: episode.audioSrc
+      ? {
+          '@type': 'MediaObject',
+          contentUrl: episode.audioSrc,
+          encodingFormat: 'audio/mpeg'
+        }
+      : undefined,
+    partOfSeries: {
+      '@type': 'PodcastSeries',
+      name: MIX_META.title,
+      url: origin
+    },
+    author: {
+      '@type': 'Person',
+      name: 'Samaneh Beikzadeh',
+      alternateName: MIX_META.artist
+    },
+    track: (episode.tracklist ?? []).map((trackName, idx) => ({
+      '@type': 'MusicRecording',
+      position: idx + 1,
+      name: trackName
+    }))
+  };
+
+  return `
+    <base href="/" />
+    <title>${escapeHtmlAttr(title)}</title>
+    <meta name="description" content="${escapeHtmlAttr(description)}" />
+    <link rel="canonical" href="${escapeHtmlAttr(canonicalUrl)}" />
+    <meta property="og:type" content="music.song" />
+    <meta property="og:site_name" content="${escapeHtmlAttr(`${MIX_META.title} — ${MIX_META.artist}`)}" />
+    <meta property="og:url" content="${escapeHtmlAttr(canonicalUrl)}" />
+    <meta property="og:title" content="${escapeHtmlAttr(title)}" />
+    <meta property="og:description" content="${escapeHtmlAttr(description)}" />
+    <meta property="og:image" content="${escapeHtmlAttr(coverImage)}" />
+    ${episode.audioSrc ? `<meta property="og:audio" content="${escapeHtmlAttr(episode.audioSrc)}" />` : ''}
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${escapeHtmlAttr(title)}" />
+    <meta name="twitter:description" content="${escapeHtmlAttr(description)}" />
+    <meta name="twitter:image" content="${escapeHtmlAttr(coverImage)}" />
+    <script type="application/ld+json">${JSON.stringify(jsonLd).replace(/</g, '\\u003c')}</script>
+  `;
+}
+
+function buildEpisodeCrawlableNoscript(episode: Episode, origin: string): string {
+  const canonicalUrl = `${origin}/podcast/${episode.slug}`;
+  const tracksHtml = (episode.tracklist ?? [])
+    .map((t) => `<li>${escapeHtmlAttr(t)}</li>`)
+    .join('');
+  const enHtml = (episode.descriptionEn ?? [])
+    .map((p) => `<p>${escapeHtmlAttr(p)}</p>`)
+    .join('');
+  const faHtml = (episode.descriptionFa ?? [])
+    .map((p) => `<p dir="rtl" lang="fa">${escapeHtmlAttr(p)}</p>`)
+    .join('');
+
+  return `
+    <noscript>
+      <article>
+        <h1>${escapeHtmlAttr(episode.title)} — ${escapeHtmlAttr(MIX_META.artist)}</h1>
+        <p>${escapeHtmlAttr(episode.subtitle)} (${escapeHtmlAttr(episode.durationLabel)})</p>
+        <p><a href="${escapeHtmlAttr(canonicalUrl)}">${escapeHtmlAttr(canonicalUrl)}</a></p>
+        ${enHtml}
+        ${episode.hashtagsEn ? `<p>${escapeHtmlAttr(episode.hashtagsEn)}</p>` : ''}
+        ${faHtml}
+        ${episode.hashtagsFa ? `<p dir="rtl">${escapeHtmlAttr(episode.hashtagsFa)}</p>` : ''}
+        ${tracksHtml ? `<ol>${tracksHtml}</ol>` : ''}
+      </article>
+    </noscript>
+  `;
+}
+
+function injectEpisodeSeoIntoHtml(
+  htmlTemplate: string,
+  episode: Episode,
+  origin: string
+): string {
+  // Remove existing title, description, canonical, og:*, twitter:*, and base JSON-LD before injecting episode-specific tags
+  const cleaned = htmlTemplate
+    .replace(/<title>[\s\S]*?<\/title>/gi, '')
+    .replace(/<meta[^>]+name="(?:description|twitter:[^"]+)"[^>]*>/gi, '')
+    .replace(/<meta[^>]+property="og:[^"]+"[^>]*>/gi, '')
+    .replace(/<link[^>]+rel="canonical"[^>]*>/gi, '')
+    .replace(/<script[^>]+type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>/gi, '');
+
+  const headInject = buildEpisodeSeoHead(episode, origin);
+  const bodyInject = buildEpisodeCrawlableNoscript(episode, origin);
+
+  return cleaned
+    .replace(/<head>/i, `<head>\n${headInject}`)
+    .replace(/<div id="root"><\/div>/i, `<div id="root"></div>\n${bodyInject}`);
 }
 
 function extractTag(block: string, tagName: string): string {
@@ -91,7 +218,6 @@ function walkObjectForVideos(
 
   const record = node as Record<string, unknown>;
 
-  // Classic full video renderer
   if (record.videoRenderer && typeof record.videoRenderer === 'object') {
     const vr = record.videoRenderer as Record<string, unknown>;
     const videoId = typeof vr.videoId === 'string' ? vr.videoId : '';
@@ -116,7 +242,6 @@ function walkObjectForVideos(
     }
   }
 
-  // Shorts lockup model or reel item renderer
   if (record.reelItemRenderer && typeof record.reelItemRenderer === 'object') {
     const rr = record.reelItemRenderer as Record<string, unknown>;
     const videoId = typeof rr.videoId === 'string' ? rr.videoId : '';
@@ -211,7 +336,6 @@ async function fetchChannelVideos(forceRefresh = false): Promise<YouTubeItem[]> 
 
   const merged = new Map<string, YouTubeItem>();
 
-  // Prioritize RSS items first because they include exact ISO timestamps and descriptions
   for (const item of rssItems) {
     merged.set(item.id, item);
   }
@@ -269,16 +393,86 @@ async function startServer() {
     }
   });
 
+  // Search Engine Crawl Rules
+  app.get('/robots.txt', (req, res) => {
+    const origin = getBaseOrigin(req);
+    res.type('text/plain').send(`User-agent: *\nAllow: /\nSitemap: ${origin}/sitemap.xml\n`);
+  });
+
+  // Dynamic XML Sitemap indexing main showcase & every dedicated podcast episode page
+  app.get('/sitemap.xml', (req, res) => {
+    const origin = getBaseOrigin(req);
+    const urls = [
+      {
+        loc: `${origin}/`,
+        lastmod: new Date().toISOString().slice(0, 10),
+        changefreq: 'weekly',
+        priority: '1.0'
+      },
+      ...EPISODES.filter((ep) => ep.released).map((ep) => ({
+        loc: `${origin}/podcast/${ep.slug}`,
+        lastmod: ep.releaseDate,
+        changefreq: 'monthly',
+        priority: '0.9'
+      }))
+    ];
+
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls
+      .map(
+        (u) =>
+          `  <url>\n    <loc>${escapeHtmlAttr(u.loc)}</loc>\n    <lastmod>${u.lastmod}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`
+      )
+      .join('\n')}\n</urlset>\n`;
+
+    res.type('application/xml').send(xml);
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa'
     });
+
+    // Serve dedicated crawlable HTML per podcast slug in dev mode
+    app.get('/podcast/:slug', async (req, res, next) => {
+      try {
+        const episode = getEpisodeBySlug(req.params.slug);
+        if (!episode) {
+          return next();
+        }
+        const indexPath = path.resolve(__dirname, 'index.html');
+        const rawHtml = fs.readFileSync(indexPath, 'utf-8');
+        const transformed = await vite.transformIndexHtml(req.originalUrl, rawHtml);
+        const origin = getBaseOrigin(req);
+        const seoHtml = injectEpisodeSeoIntoHtml(transformed, episode, origin);
+        res.status(200).set({ 'Content-Type': 'text/html' }).end(seoHtml);
+      } catch (err) {
+        next(err);
+      }
+    });
+
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(__dirname, 'dist');
     app.use(express.static(distDir));
+
+    // Serve dedicated crawlable HTML per podcast slug in production
+    app.get('/podcast/:slug', (req, res, next) => {
+      const indexFile = path.join(distDir, 'index.html');
+      if (!fs.existsSync(indexFile)) {
+        return res.status(404).send('Build not found. Run npm run build first.');
+      }
+      const episode = getEpisodeBySlug(req.params.slug);
+      if (!episode) {
+        return next();
+      }
+      const rawHtml = fs.readFileSync(indexFile, 'utf-8');
+      const origin = getBaseOrigin(req);
+      const seoHtml = injectEpisodeSeoIntoHtml(rawHtml, episode, origin);
+      res.status(200).set({ 'Content-Type': 'text/html' }).end(seoHtml);
+    });
+
     app.get('*', (_req, res) => {
       const indexFile = path.join(distDir, 'index.html');
       if (fs.existsSync(indexFile)) {

@@ -5,7 +5,9 @@ import {
   RotateCcw,
   RotateCw,
   Download,
+  Info,
   ListMusic,
+  Maximize2,
   Sun,
   X
 } from 'lucide-react';
@@ -39,6 +41,8 @@ interface MusicPlayerUIProps {
   onSelectEpisode: (ep: Episode) => void;
   onModeChange: (mode: MediaMode) => void;
   onToggleReactive: () => void;
+  onOpenArtwork: () => void;
+  onOpenDetails: (ep: Episode) => void;
 }
 
 function formatTime(sec: number): string {
@@ -70,7 +74,9 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
   onToggleMute,
   onSelectEpisode,
   onModeChange,
-  onToggleReactive
+  onToggleReactive,
+  onOpenArtwork,
+  onOpenDetails
 }) => {
   const [coverError, setCoverError] = useState(false);
   const [tracklistEpisode, setTracklistEpisode] = useState<Episode | null>(null);
@@ -91,15 +97,20 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
 
   const coverHeroCard = (
     <div className="liquid-glass flex items-center gap-3.5 rounded-2xl p-3">
-      <div
-        className={`relative shrink-0 overflow-hidden rounded-2xl border border-white/30 ring-1 ring-[#ec4899]/35 shadow-[0_10px_28px_rgba(16,6,20,0.7)] ${
+      {/* Clickable Cover Artwork -> Opens Full-Size Artwork Lightbox */}
+      <button
+        type="button"
+        onClick={onOpenArtwork}
+        title="Tap to enlarge artwork"
+        aria-label="Enlarge Podcast Artwork"
+        className={`group relative shrink-0 cursor-pointer overflow-hidden rounded-2xl border border-white/30 ring-1 ring-[#ec4899]/35 shadow-[0_10px_28px_rgba(16,6,20,0.7)] transition touch-manipulation hover:scale-[1.03] focus-visible:outline-2 focus-visible:outline-[#7dd3fc] ${
           isPortrait ? 'h-24 w-24' : 'h-28 w-28'
         }`}
       >
         {!coverError ? (
           <img
             src={MIX_META.coverSrc}
-            alt="SUNLIGHT EP 01 by DJSIMTONY Cover"
+            alt={`${activeEpisode.title} by ${MIX_META.artist} Cover`}
             referrerPolicy="no-referrer"
             onError={() => setCoverError(true)}
             className="h-full w-full object-cover"
@@ -119,11 +130,27 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
           </div>
         )}
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-tr from-[#100614]/25 via-transparent to-white/20" />
-      </div>
+        <span className="pointer-events-none absolute bottom-1.5 right-1.5 flex h-6 w-6 items-center justify-center rounded-lg bg-black/55 text-white opacity-80 transition group-hover:opacity-100">
+          <Maximize2 className="h-3 w-3" />
+        </span>
+      </button>
 
-      <div className="min-w-0 flex-1">
-        <div className="text-[10px] font-bold tracking-[0.16em] text-[#f472b6]">
-          EP {activeEpisode.partNumber}
+      {/* Clickable Now-Playing Details -> Opens Full Enlarged Podcast Details Modal (Speed/BPM Removed) */}
+      <button
+        type="button"
+        onClick={() => onOpenDetails(activeEpisode)}
+        title="Tap to view podcast story & details"
+        aria-label={`View full details for ${activeEpisode.title}`}
+        className="group min-w-0 flex-1 cursor-pointer rounded-xl p-1 text-left transition touch-manipulation hover:bg-white/[0.06] focus-visible:outline-2 focus-visible:outline-[#7dd3fc]"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[10px] font-bold tracking-[0.16em] text-[#f472b6]">
+            EP {activeEpisode.partNumber}
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-md bg-white/10 px-1.5 py-0.5 text-[9px] font-semibold text-[#7dd3fc] transition group-hover:bg-white/20">
+            <Info className="h-2.5 w-2.5" />
+            <span>Info</span>
+          </span>
         </div>
         <h2
           className={`mt-0.5 truncate bg-gradient-to-r from-white via-[#fbcfe8] to-[#7dd3fc] bg-clip-text font-[family-name:var(--font-display)] font-extrabold tracking-wide text-transparent ${
@@ -139,11 +166,13 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
           {activeEpisode.subtitle}
         </p>
         <div className="mt-1.5 flex items-center gap-1.5 text-[10px] font-semibold text-white">
-          <span className="tabular-nums">{activeEpisode.bpm ?? '124 BPM'}</span>
-          <span aria-hidden="true">·</span>
           <span>{audioMissingFallback ? 'Synth Reactive' : activeEpisode.tag}</span>
+          <span aria-hidden="true">·</span>
+          <span className="text-[#7dd3fc] underline decoration-[#7dd3fc]/50 underline-offset-2">
+            Details
+          </span>
         </div>
-      </div>
+      </button>
     </div>
   );
 

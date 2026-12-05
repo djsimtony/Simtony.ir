@@ -128,36 +128,39 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
         const y = baselineY - barH;
         const radius = Math.min(barWidth * 0.5, 2.8 * dpr);
 
-        // 1) Soft luminous aura behind active bars for rich shine
-        if (reactive && val > 0.2) {
+        // 1) Rich luminous aura behind bars for strong vivid shine
+        if (reactive && val > 0.12) {
           ctx.save();
-          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(val * 0.36).toFixed(3)})`;
+          ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${(0.24 + val * 0.48).toFixed(3)})`;
           ctx.shadowColor = `rgb(${r}, ${g}, ${b})`;
-          ctx.shadowBlur = (8 + val * 12) * dpr;
+          ctx.shadowBlur = (12 + val * 18) * dpr;
           ctx.beginPath();
           ctx.roundRect(x, y, barWidth, barH, [radius, radius, 0, 0]);
           ctx.fill();
           ctx.restore();
         }
 
-        // 2) Main bar gradient rising into bright white-tinted tip shine
+        // 2) Main vibrant gradient rising into intense white-hot tip shine
         const barGrad = ctx.createLinearGradient(0, baselineY, 0, y);
-        barGrad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.88)`);
-        barGrad.addColorStop(0.65, `rgba(${Math.min(255, r + 36)}, ${Math.min(255, g + 36)}, ${Math.min(255, b + 36)}, 0.96)`);
-        barGrad.addColorStop(1, 'rgba(255, 255, 255, 0.96)');
+        barGrad.addColorStop(0, `rgb(${r}, ${g}, ${b})`);
+        barGrad.addColorStop(
+          0.58,
+          `rgb(${Math.min(255, r + 52)}, ${Math.min(255, g + 52)}, ${Math.min(255, b + 52)})`
+        );
+        barGrad.addColorStop(1, '#ffffff');
 
         ctx.fillStyle = barGrad;
-        ctx.globalAlpha = 0.68 + val * 0.32;
+        ctx.globalAlpha = 0.84 + val * 0.16;
         ctx.beginPath();
         ctx.roundRect(x, y, barWidth, barH, [radius, radius, 0, 0]);
         ctx.fill();
 
         // 3) Glossy vertical specular shine streak along upper bar body
-        if (barH > 8 * dpr) {
-          const streakW = Math.max(1, barWidth * 0.32);
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
-          ctx.globalAlpha = reactive ? 0.35 + val * 0.5 : 0.18;
-          ctx.fillRect(x + barWidth * 0.16, y + dpr, streakW, barH * 0.55);
+        if (barH > 6 * dpr) {
+          const streakW = Math.max(1.2, barWidth * 0.38);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.56)';
+          ctx.globalAlpha = reactive ? 0.52 + val * 0.48 : 0.24;
+          ctx.fillRect(x + barWidth * 0.14, y + dpr, streakW, barH * 0.62);
         }
 
         // 4) High-shine glowing peak cap & crystalline star glint on energetic hits
@@ -166,21 +169,21 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
         ctx.save();
         ctx.fillStyle = '#ffffff';
         ctx.shadowColor = `rgb(${r}, ${g}, ${b})`;
-        ctx.shadowBlur = (reactive ? 7 : 2) * dpr;
-        ctx.globalAlpha = 0.58 + peakVal * 0.42;
-        ctx.fillRect(x, peakY, barWidth, Math.max(1.4, 1.8 * dpr));
+        ctx.shadowBlur = (reactive ? 11 : 4) * dpr;
+        ctx.globalAlpha = 0.72 + peakVal * 0.28;
+        ctx.fillRect(x, peakY, barWidth, Math.max(1.6, 2.2 * dpr));
 
         // Sparkle glint on bright energetic peaks
-        if (reactive && val > 0.62 && ((i + Math.floor(t * 9)) % 4 === 0)) {
+        if (reactive && val > 0.48 && ((i + Math.floor(t * 10)) % 3 === 0)) {
           const glintX = x + barWidth * 0.5;
           const glintY = Math.max(3 * dpr, peakY - 1.5 * dpr);
-          const glintR = (1.6 + val * 1.4) * dpr;
-          ctx.globalAlpha = 0.85;
+          const glintR = (1.8 + val * 1.6) * dpr;
+          ctx.globalAlpha = 0.95;
           ctx.beginPath();
-          ctx.arc(glintX, glintY, glintR * 0.48, 0, Math.PI * 2);
+          ctx.arc(glintX, glintY, glintR * 0.52, 0, Math.PI * 2);
           ctx.fill();
-          ctx.fillRect(glintX - glintR * 1.2, glintY - 0.5 * dpr, glintR * 2.4, dpr);
-          ctx.fillRect(glintX - 0.5 * dpr, glintY - glintR * 1.2, dpr, glintR * 2.4);
+          ctx.fillRect(glintX - glintR * 1.35, glintY - 0.55 * dpr, glintR * 2.7, 1.1 * dpr);
+          ctx.fillRect(glintX - 0.55 * dpr, glintY - glintR * 1.35, 1.1 * dpr, glintR * 2.7);
         }
         ctx.restore();
       }
@@ -189,7 +192,7 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
 
       if (glowRef.current) {
         glowRef.current.style.opacity = (
-          reactive ? 0.44 + energy * 0.52 : 0.16
+          reactive ? 0.62 + energy * 0.38 : 0.22
         ).toFixed(3);
       }
 
@@ -211,7 +214,7 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
         className="pointer-events-none absolute inset-0 transition-opacity duration-200"
         style={{
           background:
-            'radial-gradient(ellipse at 25% 100%, rgba(255,46,147,0.34), transparent 55%), radial-gradient(ellipse at 52% 100%, rgba(251,191,36,0.26), transparent 55%), radial-gradient(ellipse at 80% 100%, rgba(56,189,248,0.36), transparent 60%)'
+            'radial-gradient(ellipse at 22% 100%, rgba(255,46,147,0.48), transparent 56%), radial-gradient(ellipse at 52% 100%, rgba(251,191,36,0.38), transparent 56%), radial-gradient(ellipse at 82% 100%, rgba(56,189,248,0.5), transparent 60%)'
         }}
       />
 

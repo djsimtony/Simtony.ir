@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { UserRound } from 'lucide-react';
-import { EPISODES, MIX_META } from './data/episodes';
+import { EPISODES, MIX_META, getEpisodeBySlug } from './data/episodes';
 import type { Episode, MediaMode, YouTubeVideoItem } from './types/mix';
 import { useAudioReactive } from './hooks/useAudioReactive';
 import { useIsPortrait } from './hooks/useIsPortrait';
@@ -9,6 +9,8 @@ import { SeasonalPrecipitation } from './components/stage/SeasonalPrecipitation'
 import { PhoneScene } from './components/stage/PhoneScene';
 import { SocialDock } from './components/stage/SocialDock';
 import { AboutModal } from './components/stage/AboutModal';
+import { ArtworkLightboxModal } from './components/stage/ArtworkLightboxModal';
+import { PodcastDetailsModal } from './components/stage/PodcastDetailsModal';
 import { LogoBootScreen } from './components/player/LogoBootScreen';
 import { MusicPlayerUI } from './components/player/MusicPlayerUI';
 import { VideoPlayerUI } from './components/player/VideoPlayerUI';
@@ -19,13 +21,27 @@ import {
 
 const VIDEO_REFRESH_INTERVAL_MS = 180_000;
 
+function matchEpisodeFromLocation(): Episode | undefined {
+  if (typeof window === 'undefined') return undefined;
+  const match = window.location.pathname.match(/^\/podcast\/([^/]+)\/?$/i);
+  if (!match) return undefined;
+  return getEpisodeBySlug(decodeURIComponent(match[1]));
+}
+
 export function App() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const initialPodcast = matchEpisodeFromLocation();
 
-  const [showEntryLauncher, setShowEntryLauncher] = useState(true);
+  const [showEntryLauncher, setShowEntryLauncher] = useState(!initialPodcast);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
+  const [isArtworkOpen, setIsArtworkOpen] = useState(false);
+  const [detailsEpisode, setDetailsEpisode] = useState<Episode | null>(
+    initialPodcast ?? null
+  );
   const [mediaMode, setMediaMode] = useState<MediaMode>('music');
-  const [activeEpisode, setActiveEpisode] = useState<Episode>(EPISODES[0]);
+  const [activeEpisode, setActiveEpisode] = useState<Episode>(
+    initialPodcast ?? EPISODES[0]
+  );
   const [isPlaying, setIsPlaying] = useState(false);
   const [isReactiveEnabled, setIsReactiveEnabled] = useState(true);
   const [audioMissingFallback, setAudioMissingFallback] = useState(false);
@@ -77,6 +93,36 @@ export function App() {
     }, VIDEO_REFRESH_INTERVAL_MS);
     return () => window.clearInterval(interval);
   }, [syncYouTubeChannel]);
+
+  // Keep client-side SEO title/canonical synced with dedicated podcast route & browser history
+  useEffect(() => {
+    const onPopState = () => {
+      const matched = matchEpisodeFromLocation();
+      if (matched) {
+        setActiveEpisode(matched);
+        setMediaMode('music');
+        setShowEntryLauncher(false);
+        setDetailsEpisode(matched);
+      } else {
+        setDetailsEpisode(null);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    const isOnDedicatedPodcastPage =
+      typeof window !== 'undefined' &&
+      /^\/podcast\/[^/]+\/?$/i.test(window.location.pathname);
+
+    if (isOnDedicatedPodcastPage) {
+      document.title =
+        activeEpisode.seoTitle ?? `${activeEpisode.title} — ${MIX_META.artist}`;
+    } else {
+      document.title = 'SUNLIGHT — DJ SIMTONY | Deep House & Deep Tech Mix Series';
+    }
+  }, [activeEpisode, detailsEpisode]);
 
   // Sync volume & mute to <audio>
   useEffect(() => {
@@ -156,6 +202,28 @@ export function App() {
     },
     [activeEpisode.id, handleTogglePlay]
   );
+
+  const handleOpenDedicatedPodcastPage = useCallback((episode: Episode) => {
+    const targetPath = `/podcast/${episode.slug}`;
+    if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
+      window.history.pushState({}, '', targetPath);
+    }
+    setActiveEpisode(episode);
+    setMediaMode('music');
+    setShowEntryLauncher(false);
+    setDetailsEpisode(episode);
+  }, []);
+
+  const handleCloseDetailsModal = useCallback(() => {
+    setDetailsEpisode(null);
+    if (
+      typeof window !== 'undefined' &&
+      /^\/podcast\/[^/]+\/?$/i.test(window.location.pathname)
+    ) {
+      window.history.pushState({}, '', '/');
+      document.title = 'SUNLIGHT — DJ SIMTONY | Deep House & Deep Tech Mix Series';
+    }
+  }, []);
 
   const handleSeek = useCallback(
     (time: number) => {
@@ -283,6 +351,8 @@ export function App() {
               onSelectEpisode={handleSelectEpisode}
               onModeChange={handleModeChange}
               onToggleReactive={handleToggleReactive}
+              onOpenArtwork={() => setIsArtworkOpen(true)}
+              onOpenDetails={(ep) => handleOpenDedicatedPodcastPage(ep)}
             />
           ) : (
             <VideoPlayerUI
@@ -304,6 +374,41 @@ export function App() {
 
       {/* Social Links Dock Below the 3D Phone */}
       <SocialDock />
+
+      {/* Crawlable Podcast Episode Index Links for Search Engines */}
+      <nav aria-label="Podcast Pages" className="sr-only">
+        {EPISODES.filter((ep) => ep.released).map((ep) => (
+          <a key={ep.id} href={`/podcast/${ep.slug}`}>
+            {ep.title} — {MIX_META.artist}
+          </a>
+        ))}
+      </nav>
+
+      {/* Enlarged Podcast Cover Artwork Lightbox */}
+      <ArtworkLightboxModal
+        open={isArtworkOpen}
+        episode={activeEpisode}
+        onClose={() => setIsArtworkOpen(false)}
+      />
+
+      {/* Enlarged Podcast Description & Details Modal (English / فارسی) */}
+      {detailsEpisode && (
+        <PodcastDetailsModal
+          open={Boolean(detailsEpisode)}
+          episode={detailsEpisode}
+          isPlaying={isPlaying}
+          isActiveEpisode={detailsEpisode.id === activeEpisode.id}
+          onTogglePlay={() => {
+            if (detailsEpisode.id !== activeEpisode.id) {
+              setActiveEpisode(detailsEpisode);
+              setCurrentTime(0);
+            }
+            void handleTogglePlay();
+          }}
+          onOpenDedicatedPage={handleOpenDedicatedPodcastPage}
+          onClose={handleCloseDetailsModal}
+        />
+      )}
 
       {/* Artist Biography Modal (English / Persian Toggle) */}
       <AboutModal open={isAboutOpen} onClose={() => setIsAboutOpen(false)} />
