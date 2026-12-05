@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 export type SeasonType = 'spring' | 'summer' | 'autumn' | 'winter';
 
@@ -24,15 +24,25 @@ interface SeasonalParticle {
 
 const INTRO_SHOWER_DURATION_MS = 9500;
 
-export function getCurrentSeason(date: Date = new Date()): SeasonType {
-  const month = date.getMonth(); // 0 = Jan ... 11 = Dec
-  if (month >= 2 && month <= 4) return 'spring'; // Mar-May: Rain
-  if (month >= 5 && month <= 7) return 'summer'; // Jun-Aug: Warm Sunburst Petals/Motes
-  if (month >= 8 && month <= 10) return 'autumn'; // Sep-Nov: Orange, Yellow & Gold Leaves
-  return 'winter'; // Dec-Feb: Snow
+/**
+ * Computes the global astronomical season from UTC date boundaries:
+ * - Spring: Mar 20 – Jun 20 (Rain)
+ * - Summer: Jun 21 – Sep 21 (Warm golden-rose light motes)
+ * - Autumn: Sep 22 – Dec 20 (Orange, Yellow & Gold falling leaves)
+ * - Winter: Dec 21 – Mar 19 (Snowflakes)
+ */
+export function getCurrentGlobalSeason(date: Date = new Date()): SeasonType {
+  const month = date.getUTCMonth() + 1; // 1..12
+  const day = date.getUTCDate(); // 1..31
+  const mmdd = month * 100 + day;
+
+  if (mmdd >= 320 && mmdd <= 620) return 'spring';
+  if (mmdd >= 621 && mmdd <= 921) return 'summer';
+  if (mmdd >= 922 && mmdd <= 1220) return 'autumn';
+  return 'winter';
 }
 
-const AUTUMN_LEAF_COLORS = ['#f97316', '#f59e0b', '#fbbf24', '#fde047', '#ea580c'];
+const AUTUMN_LEAF_COLORS = ['#f97316', '#f59e0b', '#fbbf24', '#fde047', '#fb923c'];
 const WINTER_SNOW_COLORS = ['#ffffff', '#e0f2fe', '#bae6fd'];
 const SPRING_RAIN_COLORS = ['#7dd3fc', '#bae6fd', '#e0f2fe'];
 const SUMMER_MOTE_COLORS = ['#fbbf24', '#f472b6', '#fda4af', '#7dd3fc'];
@@ -44,7 +54,7 @@ function createParticle(
   spawnAnywhere = true
 ): SeasonalParticle {
   const x = Math.random() * width;
-  const y = spawnAnywhere ? Math.random() * height : -30 - Math.random() * 80;
+  const y = spawnAnywhere ? Math.random() * height : -36 - Math.random() * 80;
 
   if (season === 'spring') {
     return {
@@ -67,14 +77,14 @@ function createParticle(
     return {
       x,
       y,
-      vx: -0.15 + Math.random() * 0.3,
+      vx: -0.14 + Math.random() * 0.28,
       vy: 0.55 + Math.random() * 0.65,
       size: 6.5 + Math.random() * 5.5,
-      alpha: 0.42 + Math.random() * 0.3,
+      alpha: 0.45 + Math.random() * 0.3,
       rotation: Math.random() * Math.PI * 2,
-      rotSpeed: (Math.random() - 0.5) * 0.025,
+      rotSpeed: (Math.random() - 0.5) * 0.024,
       swayPhase: Math.random() * Math.PI * 2,
-      swayFreq: 0.7 + Math.random() * 0.8,
+      swayFreq: 0.7 + Math.random() * 0.75,
       swayAmp: 0.45 + Math.random() * 0.65,
       color: AUTUMN_LEAF_COLORS[Math.floor(Math.random() * AUTUMN_LEAF_COLORS.length)]
     };
@@ -97,7 +107,6 @@ function createParticle(
     };
   }
 
-  // Winter: gentle swaying snowflakes
   return {
     x,
     y,
@@ -126,12 +135,12 @@ function drawAutumnLeaf(
   ctx.bezierCurveTo(-size * 0.95, size * 0.55, -size * 0.95, -size * 0.45, 0, -size);
   ctx.fill();
 
-  // Delicate center vein
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.38)';
+  // Delicate center vein & stem
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
   ctx.lineWidth = 0.8;
   ctx.beginPath();
   ctx.moveTo(0, -size * 0.75);
-  ctx.lineTo(0, size * 0.92);
+  ctx.lineTo(0, size * 1.15);
   ctx.stroke();
 }
 
@@ -169,7 +178,7 @@ export const SeasonalPrecipitation: React.FC<SeasonalPrecipitationProps> = ({
   isReactiveEnabled
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const season = useMemo(() => getCurrentSeason(), []);
+  const [season, setSeason] = useState<SeasonType>(() => getCurrentGlobalSeason());
   const mountTimeRef = useRef<number | null>(null);
   const masterAlphaRef = useRef(0);
   const isPlayingRef = useRef(isPlaying);
@@ -182,6 +191,16 @@ export const SeasonalPrecipitation: React.FC<SeasonalPrecipitationProps> = ({
   useEffect(() => {
     isReactiveRef.current = isReactiveEnabled;
   }, [isReactiveEnabled]);
+
+  // Keep synced with global UTC season clock
+  useEffect(() => {
+    const syncSeason = () => {
+      const next = getCurrentGlobalSeason(new Date());
+      setSeason((prev) => (prev === next ? prev : next));
+    };
+    const timer = window.setInterval(syncSeason, 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -204,7 +223,6 @@ export const SeasonalPrecipitation: React.FC<SeasonalPrecipitationProps> = ({
     resize();
     window.addEventListener('resize', resize);
 
-    // Deliberately minimal & uncluttered count so precipitation feels atmospheric, never noisy
     const count =
       season === 'spring'
         ? width < 768
@@ -212,7 +230,7 @@ export const SeasonalPrecipitation: React.FC<SeasonalPrecipitationProps> = ({
           : 34
         : width < 768
           ? 16
-          : 24;
+          : 22;
 
     const particles: SeasonalParticle[] = Array.from({ length: count }, () =>
       createParticle(season, width, height, true)
@@ -229,7 +247,6 @@ export const SeasonalPrecipitation: React.FC<SeasonalPrecipitationProps> = ({
       const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastMs) * 0.001));
       lastMs = nowMs;
 
-      // Active once on site open (~9.5s gentle shower) AND during music playback
       const introActive = elapsedSinceOpen < INTRO_SHOWER_DURATION_MS;
       const introEnvelope = introActive
         ? Math.min(
@@ -266,12 +283,10 @@ export const SeasonalPrecipitation: React.FC<SeasonalPrecipitationProps> = ({
           p.rotation += p.rotSpeed * dt * 60;
 
           if (p.y > height + 36 || p.x < -40 || p.x > width + 40) {
-            const fresh = createParticle(season, width, height, false);
-            particles[i] = fresh;
+            particles[i] = createParticle(season, width, height, false);
             continue;
           }
 
-          // Gently soften particles passing over the central phone screen area so UI stays ultra-clean
           const nx = Math.abs(p.x - width * 0.5) / Math.max(1, width * 0.5);
           const ny = Math.abs(p.y - height * 0.5) / Math.max(1, height * 0.5);
           const centerDim = nx < 0.34 && ny < 0.44 ? 0.35 : 1;
@@ -293,7 +308,6 @@ export const SeasonalPrecipitation: React.FC<SeasonalPrecipitationProps> = ({
             ctx.lineTo(0, p.size * 0.4);
             ctx.stroke();
           } else if (season === 'autumn') {
-            // Subtle fluttering 3D perspective tilt on falling leaf
             const flutter = 0.55 + 0.45 * Math.cos(timeSec * 1.6 + p.swayPhase);
             ctx.scale(flutter, 1);
             drawAutumnLeaf(ctx, p.size, p.color);

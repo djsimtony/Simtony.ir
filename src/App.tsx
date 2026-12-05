@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { UserRound } from 'lucide-react';
 import { EPISODES, MIX_META } from './data/episodes';
 import type { Episode, MediaMode, YouTubeVideoItem } from './types/mix';
 import { useAudioReactive } from './hooks/useAudioReactive';
@@ -7,6 +8,7 @@ import { AmbientGlow } from './components/stage/AmbientGlow';
 import { SeasonalPrecipitation } from './components/stage/SeasonalPrecipitation';
 import { PhoneScene } from './components/stage/PhoneScene';
 import { SocialDock } from './components/stage/SocialDock';
+import { AboutModal } from './components/stage/AboutModal';
 import { LogoBootScreen } from './components/player/LogoBootScreen';
 import { MusicPlayerUI } from './components/player/MusicPlayerUI';
 import { VideoPlayerUI } from './components/player/VideoPlayerUI';
@@ -21,6 +23,7 @@ export function App() {
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const [showEntryLauncher, setShowEntryLauncher] = useState(true);
+  const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [mediaMode, setMediaMode] = useState<MediaMode>('music');
   const [activeEpisode, setActiveEpisode] = useState<Episode>(EPISODES[0]);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -215,8 +218,8 @@ export function App() {
         isReactiveEnabled={isReactiveEnabled}
       />
 
-      {/* Minimal Stage Header (Left Brand Only) */}
-      <header className="pointer-events-none fixed left-4 top-3 z-30 flex items-center sm:left-6 sm:top-5">
+      {/* Minimal Stage Header (Left Brand + About Button) */}
+      <header className="pointer-events-none fixed left-4 top-3 z-30 flex items-center gap-2 sm:left-6 sm:top-5">
         <div className="stage-glass-surface pointer-events-auto flex shrink-0 items-center gap-2 rounded-full px-3 py-1.5 sm:gap-2.5 sm:px-3.5">
           <img
             src={MIX_META.logoSrc}
@@ -231,6 +234,15 @@ export function App() {
             {MIX_META.artist}
           </span>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setIsAboutOpen(true)}
+          className="stage-glass-surface pointer-events-auto flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-bold tracking-wide text-white transition touch-manipulation hover:border-[#7dd3fc]/60 hover:shadow-[0_4px_18px_rgba(236,72,153,0.35)] focus-visible:outline-2 focus-visible:outline-[#7dd3fc] sm:px-3.5 sm:text-xs"
+        >
+          <UserRound className="h-3.5 w-3.5 text-[#f472b6]" />
+          <span>About</span>
+        </button>
       </header>
 
       {/* Framed 3D Matte Pink iPhone 18 Pro Max Stage */}
@@ -292,6 +304,9 @@ export function App() {
 
       {/* Social Links Dock Below the 3D Phone */}
       <SocialDock />
+
+      {/* Artist Biography Modal (English / Persian Toggle) */}
+      <AboutModal open={isAboutOpen} onClose={() => setIsAboutOpen(false)} />
     </main>
   );
 }
