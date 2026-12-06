@@ -78,9 +78,19 @@ export const TrackIdModal: React.FC<TrackIdModalProps> = ({ open, onClose }) => 
           downloadLink: downloadLink.trim()
         })
       });
-      const data = (await res.json().catch(() => null)) as { error?: string } | null;
+      const rawText = await res.text().catch(() => '');
+      let data: { error?: string } | null = null;
+      try {
+        data = rawText ? (JSON.parse(rawText) as { error?: string }) : null;
+      } catch {
+        data = null;
+      }
+
       if (!res.ok) {
-        setError(data?.error ?? 'Could not submit your Track ID. Please try again.');
+        setError(
+          data?.error ??
+            `Could not submit your Track ID (HTTP ${res.status}). Please refresh the page and try again.`
+        );
         return;
       }
 
@@ -229,7 +239,10 @@ export const TrackIdModal: React.FC<TrackIdModalProps> = ({ open, onClose }) => 
                   <span>Spotify Link</span>
                 </span>
                 <input
-                  type="url"
+                  type="text"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
                   maxLength={500}
                   value={spotifyLink}
                   onChange={(e) => setSpotifyLink(e.target.value)}
@@ -244,7 +257,10 @@ export const TrackIdModal: React.FC<TrackIdModalProps> = ({ open, onClose }) => 
                   <span>Beatport Link</span>
                 </span>
                 <input
-                  type="url"
+                  type="text"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
                   maxLength={500}
                   value={beatportLink}
                   onChange={(e) => setBeatportLink(e.target.value)}
@@ -259,7 +275,10 @@ export const TrackIdModal: React.FC<TrackIdModalProps> = ({ open, onClose }) => 
                   <span>SoundCloud Link</span>
                 </span>
                 <input
-                  type="url"
+                  type="text"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
                   maxLength={500}
                   value={soundCloudLink}
                   onChange={(e) => setSoundCloudLink(e.target.value)}
@@ -274,7 +293,10 @@ export const TrackIdModal: React.FC<TrackIdModalProps> = ({ open, onClose }) => 
                   <span>Download Link</span>
                 </span>
                 <input
-                  type="url"
+                  type="text"
+                  inputMode="url"
+                  autoCapitalize="none"
+                  autoCorrect="off"
                   maxLength={500}
                   value={downloadLink}
                   onChange={(e) => setDownloadLink(e.target.value)}

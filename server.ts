@@ -1,6 +1,7 @@
 import express from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
@@ -14,7 +15,9 @@ const CHANNEL_ID = 'UCOkUi8FJuH-hdg_Ti9EUr3A';
 const CACHE_TTL_MS = 60_000;
 
 const DATA_DIR = path.resolve(__dirname, 'data');
+const FALLBACK_DATA_DIR = path.join(os.tmpdir(), 'djsimtony-data');
 const TRACK_REQUESTS_FILE = path.join(DATA_DIR, 'track-requests.json');
+const FALLBACK_TRACK_REQUESTS_FILE = path.join(FALLBACK_DATA_DIR, 'track-requests.json');
 const MAX_TRACK_REQUESTS = 500;
 const TOKEN_TTL_MS = 4 * 60 * 60 * 1000;
 
@@ -170,21 +173,41 @@ function sanitizeHttpUrl(
 }
 
 function readTrackRequests(): TrackRequestItem[] {
-  try {
-    if (!fs.existsSync(TRACK_REQUESTS_FILE)) return [];
-    const raw = fs.readFileSync(TRACK_REQUESTS_FILE, 'utf8');
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as TrackRequestItem[]) : [];
-  } catch {
-    return [];
+  for (const filePath of [TRACK_REQUESTS_FILE, FALLBACK_TRACK_REQUESTS_FILE]) {
+    try {
+      if (!fs.existsSync(filePath)) continue;
+      const raw = fs.readFileSync(filePath, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed as TrackRequestItem[];
+      }
+    } catch {
+      // Try next storage location
+    }
   }
+  return [];
 }
 
 function writeTrackRequests(items: TrackRequestItem[]): void {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmpFile = path.join(DATA_DIR, `track-requests.${process.pid}.tmp`);
-  fs.writeFileSync(tmpFile, JSON.stringify(items.slice(0, MAX_TRACK_REQUESTS), null, 2), 'utf8');
-  fs.renameSync(tmpFile, TRACK_REQUESTS_FILE);
+  const payload = JSON.stringify(items.slice(0, MAX_TRACK_REQUESTS), null, 2);
+  const targets = [
+    { dir: DATA_DIR, file: TRACK_REQUESTS_FILE },
+    { dir: FALLBACK_DATA_DIR, file: FALLBACK_TRACK_REQUESTS_FILE }
+  ];
+
+  let lastErr: unknown = null;
+  for (const target of targets) {
+    try {
+      fs.mkdirSync(target.dir, { recursive: true });
+      const tmpFile = path.join(target.dir, `track-requests.${process.pid}.tmp`);
+      fs.writeFileSync(tmpFile, payload, 'utf8');
+      fs.renameSync(tmpFile, target.file);
+      return;
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr ?? new Error('Unable to persist Track IDs');
 }
 
 interface YouTubeItem {
@@ -776,10 +799,10 @@ async function fetchDailySocialPreview(force = false): Promise<SocialPreviewPayl
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '16kb' }));
+  app.use(express.json({ limit: '64kb' }));
 
   // Public visitor Track ID submission endpoint
-  app.post('/api/track-requests', (req, res) => {
+  app.post(['/api/track-requests', '/api/track-requests/'], (req, res) => {
     const body = req.body as Record<string, unknown> | null;
     if (!body || typeof body !== 'object') {
       res.status(400).json({ error: 'Invalid submission payload.' });
@@ -1087,6 +1110,34 @@ async function startServer() {
   app.get('/podcast/:slug', (req, res) => {
     res.redirect(301, `/setmix/${encodeURIComponent(req.params.slug)}`);
   });
+
+  // Ensure any unknown /api/* route or JSON body parse error returns JSON instead of HTML
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  app.use(
+    (
+      err: unknown,
+      req: express.Request,
+      res: express.Response,
+      next: express.NextFunction
+    ) => {
+      if (req.path.startsWith('/api')) {
+        const status =
+          typeof (err as { status?: number })?.status === 'number'
+            ? (err as { status: number }).status
+            : 400;
+        const message =
+          err instanceof Error && err.message
+            ? err.message
+            : 'Invalid API request.';
+        res.status(status).json({ error: message });
+        return;
+      }
+      next(err);
+    }
+  );
 
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
