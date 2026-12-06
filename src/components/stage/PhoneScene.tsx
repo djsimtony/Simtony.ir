@@ -7,19 +7,25 @@ import { RedIphone18ProMax } from './RedIphone18ProMax';
 import { ReactiveParticles } from './ReactiveParticles';
 import { DynamicIsland } from './DynamicIsland';
 import { detectSoftwareWebGL, isWebGLAvailable } from '../../utils/webgl';
-import type { AudioMetrics, Episode } from '../../types/mix';
+import type { AudioMetrics, Episode, MediaMode, YouTubeVideoItem } from '../../types/mix';
 import type { GyroState } from '../../hooks/useDeviceGyroscope';
 
 interface PhoneSceneProps {
   isPlaying: boolean;
+  isVideoPlaying: boolean;
   isOnMenu: boolean;
+  mediaMode: MediaMode;
   isReactiveEnabled: boolean;
   isPortrait: boolean;
   activeEpisode: Episode;
+  activeVideo: YouTubeVideoItem;
   metricsRef: React.MutableRefObject<AudioMetrics>;
+  videoCurrentTimeRef: React.MutableRefObject<number>;
   gyroRef: React.MutableRefObject<GyroState>;
+  onVideoPlayingChange: (playing: boolean) => void;
   onTogglePlay: () => void;
-  onOpenMusicFromIsland: () => void;
+  onToggleVideoPlay: () => void;
+  onOpenTargetFromIsland: (mode: MediaMode) => void;
   onHardwareVolumeUp?: () => void;
   onHardwareVolumeDown?: () => void;
   onHardwareToggleMute?: () => void;
@@ -93,14 +99,20 @@ const SCREEN_BASE_STYLE: React.CSSProperties = {
 
 export const PhoneScene: React.FC<PhoneSceneProps> = ({
   isPlaying,
+  isVideoPlaying,
   isOnMenu,
+  mediaMode,
   isReactiveEnabled,
   isPortrait,
   activeEpisode,
+  activeVideo,
   metricsRef,
+  videoCurrentTimeRef,
   gyroRef,
+  onVideoPlayingChange,
   onTogglePlay,
-  onOpenMusicFromIsland,
+  onToggleVideoPlay,
+  onOpenTargetFromIsland,
   onHardwareVolumeUp,
   onHardwareVolumeDown,
   onHardwareToggleMute,
@@ -108,20 +120,28 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
   children
 }) => {
   const [contextLost, setContextLost] = useState(false);
-  const [islandDocked, setIslandDocked] = useState(false);
+  const [dockedMode, setDockedMode] = useState<MediaMode | null>(null);
   const screenElRef = useRef<HTMLDivElement>(null);
   const webglSupported = useMemo(() => isWebGLAvailable(), []);
   const isSoftwareGl = useMemo(() => detectSoftwareWebGL(), []);
 
   useEffect(() => {
-    if (isPlaying) {
-      setIslandDocked(true);
+    if (isPlaying && mediaMode === 'music') {
+      setDockedMode('music');
+    } else if (isVideoPlaying && mediaMode === 'video') {
+      setDockedMode('video');
     } else if (!isOnMenu) {
-      setIslandDocked(false);
+      setDockedMode(null);
+    } else if (dockedMode && dockedMode !== mediaMode) {
+      setDockedMode(null);
     }
-  }, [isPlaying, isOnMenu]);
+  }, [dockedMode, isOnMenu, isPlaying, isVideoPlaying, mediaMode]);
 
-  const showLiveDynamicIsland = isOnMenu && islandDocked;
+  const showLiveDynamicIsland = isOnMenu && dockedMode !== null;
+  const activeDockMode: MediaMode = dockedMode ?? mediaMode;
+  const islandIsPlaying = activeDockMode === 'video' ? isVideoPlaying : isPlaying;
+  const islandTogglePlay = activeDockMode === 'video' ? onToggleVideoPlay : onTogglePlay;
+  const islandOpenTarget = () => onOpenTargetFromIsland(activeDockMode);
 
   useLayoutEffect(() => {
     const el = screenElRef.current;
@@ -159,11 +179,15 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
           <DynamicIsland
             isPortrait={isPortrait}
             expanded={showLiveDynamicIsland}
-            isPlaying={isPlaying}
+            dockMode={activeDockMode}
+            isPlaying={islandIsPlaying}
             activeEpisode={activeEpisode}
+            activeVideo={activeVideo}
             metricsRef={metricsRef}
-            onTogglePlay={onTogglePlay}
-            onOpenMusic={onOpenMusicFromIsland}
+            videoCurrentTimeRef={videoCurrentTimeRef}
+            onVideoPlayingChange={onVideoPlayingChange}
+            onTogglePlay={islandTogglePlay}
+            onOpenTarget={islandOpenTarget}
           />
           {children}
         </div>
@@ -231,15 +255,19 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
           }`}
         >
 
-          {/* Interactive Dynamic Island (Expands into Live Music Pill on Menu while playing) */}
+          {/* Interactive Dynamic Island (Expands on Menu for active Music or Video) */}
           <DynamicIsland
             isPortrait={isPortrait}
             expanded={showLiveDynamicIsland}
-            isPlaying={isPlaying}
+            dockMode={activeDockMode}
+            isPlaying={islandIsPlaying}
             activeEpisode={activeEpisode}
+            activeVideo={activeVideo}
             metricsRef={metricsRef}
-            onTogglePlay={onTogglePlay}
-            onOpenMusic={onOpenMusicFromIsland}
+            videoCurrentTimeRef={videoCurrentTimeRef}
+            onVideoPlayingChange={onVideoPlayingChange}
+            onTogglePlay={islandTogglePlay}
+            onOpenTarget={islandOpenTarget}
           />
 
           {/* Subtle Glass Specular Sheen Across Display */}

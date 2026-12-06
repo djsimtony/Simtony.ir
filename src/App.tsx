@@ -81,6 +81,11 @@ export function App() {
   const [activeVideo, setActiveVideo] = useState<YouTubeVideoItem>(
     INITIAL_YOUTUBE_VIDEOS[0]
   );
+  const [isVideoPlaying, setIsVideoPlaying] = useState(false);
+  const videoCurrentTimeRef = useRef<number>(0);
+  const videoCommandRef = useRef<
+    ((cmd: 'play' | 'pause' | 'seek', arg?: number) => void) | null
+  >(null);
   const [isSyncingVideos, setIsSyncingVideos] = useState(false);
   const [videoSyncError, setVideoSyncError] = useState<string | null>(null);
 
@@ -227,6 +232,9 @@ export function App() {
         audioRef.current?.pause();
         setIsPlaying(false);
       }
+      if (nextMode === 'music') {
+        setIsVideoPlaying(false);
+      }
       setMediaMode(nextMode);
       setShowEntryLauncher(false);
     },
@@ -239,10 +247,22 @@ export function App() {
         audioRef.current?.pause();
         setIsPlaying(false);
       }
+      videoCurrentTimeRef.current = 0;
+      setIsVideoPlaying(false);
       setActiveVideo(video);
     },
     [isPlaying]
   );
+
+  const handleToggleVideoPlay = useCallback(() => {
+    if (isVideoPlaying) {
+      videoCommandRef.current?.('pause');
+      setIsVideoPlaying(false);
+    } else {
+      videoCommandRef.current?.('play');
+      setIsVideoPlaying(true);
+    }
+  }, [isVideoPlaying]);
 
   const handleTogglePlay = useCallback(async () => {
     if (isReactiveEnabled) {
@@ -264,6 +284,7 @@ export function App() {
     }
 
     try {
+      setIsVideoPlaying(false);
       await ensureAudioGraph();
       await audio.play();
       setIsPlaying(true);
@@ -433,15 +454,21 @@ export function App() {
       {/* Framed 3D Matte Pink iPhone 18 Pro Max Stage */}
       <PhoneScene
         isPlaying={isPlaying}
+        isVideoPlaying={isVideoPlaying}
         isOnMenu={showEntryLauncher}
+        mediaMode={mediaMode}
         isReactiveEnabled={isReactiveEnabled}
         isPortrait={isPortrait}
         activeEpisode={activeEpisode}
+        activeVideo={activeVideo}
         metricsRef={metricsRef}
+        videoCurrentTimeRef={videoCurrentTimeRef}
         gyroRef={gyroRef}
+        onVideoPlayingChange={setIsVideoPlaying}
         onTogglePlay={() => void handleTogglePlay()}
-        onOpenMusicFromIsland={() => {
-          setMediaMode('music');
+        onToggleVideoPlay={handleToggleVideoPlay}
+        onOpenTargetFromIsland={(targetMode) => {
+          setMediaMode(targetMode);
           setShowEntryLauncher(false);
         }}
         onHardwareVolumeUp={handleHardwareVolumeUp}
@@ -500,7 +527,12 @@ export function App() {
                 syncError={videoSyncError}
                 mode={mediaMode}
                 isPortrait={isPortrait}
+                isOnMenu={showEntryLauncher}
+                isVideoPlaying={isVideoPlaying}
                 isReactiveEnabled={isReactiveEnabled}
+                videoCurrentTimeRef={videoCurrentTimeRef}
+                videoCommandRef={videoCommandRef}
+                onVideoPlayingChange={setIsVideoPlaying}
                 onModeChange={handleModeChange}
                 onOpenMenu={() => setShowEntryLauncher(true)}
                 onSelectVideo={handleSelectVideo}

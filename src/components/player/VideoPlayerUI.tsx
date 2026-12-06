@@ -1,7 +1,13 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, Film, Play, Smartphone } from 'lucide-react';
 import type { MediaMode, YouTubeVideoItem } from '../../types/mix';
 import { YOUTUBE_CHANNEL_HANDLE, YOUTUBE_CHANNEL_URL } from '../../services/youtubeFeed';
+import {
+  buildYouTubeEmbedUrl,
+  parseYouTubeMessage,
+  sendYouTubeCommand,
+  subscribeYouTubeIframe
+} from '../../utils/youtubeBridge';
 import { PlayerTopBar } from './PlayerTopBar';
 
 interface VideoPlayerUIProps {
@@ -11,7 +17,14 @@ interface VideoPlayerUIProps {
   syncError: string | null;
   mode: MediaMode;
   isPortrait?: boolean;
+  isOnMenu: boolean;
+  isVideoPlaying: boolean;
   isReactiveEnabled: boolean;
+  videoCurrentTimeRef: React.MutableRefObject<number>;
+  videoCommandRef: React.MutableRefObject<
+    ((cmd: 'play' | 'pause' | 'seek', arg?: number) => void) | null
+  >;
+  onVideoPlayingChange: (playing: boolean) => void;
   onModeChange: (mode: MediaMode) => void;
   onOpenMenu: () => void;
   onSelectVideo: (video: YouTubeVideoItem) => void;
@@ -39,7 +52,12 @@ export const VideoPlayerUI: React.FC<VideoPlayerUIProps> = ({
   syncError,
   mode,
   isPortrait = false,
+  isOnMenu,
+  isVideoPlaying,
   isReactiveEnabled,
+  videoCurrentTimeRef,
+  videoCommandRef,
+  onVideoPlayingChange,
   onModeChange,
   onOpenMenu,
   onSelectVideo,
@@ -47,6 +65,80 @@ export const VideoPlayerUI: React.FC<VideoPlayerUIProps> = ({
   onToggleReactive
 }) => {
   const [filter, setFilter] = useState<VideoFilter>('all');
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const wasOnDesktopMenuRef = useRef(false);
+
+  const mainEmbedUrl = useMemo(
+    () => buildYouTubeEmbedUrl(activeVideo.embedUrl),
+    [activeVideo.embedUrl]
+  );
+
+  // Register postMessage command hook for Mobile Dynamic Island Play/Pause controls
+  useEffect(() => {
+    videoCommandRef.current = (cmd, arg) => {
+      if (cmd === 'play') {
+        sendYouTubeCommand(iframeRef.current, 'playVideo');
+      } else if (cmd === 'pause') {
+        sendYouTubeCommand(iframeRef.current, 'pauseVideo');
+      } else if (cmd === 'seek' && typeof arg === 'number') {
+        sendYouTubeCommand(iframeRef.current, 'seekTo', [arg, true]);
+      }
+    };
+    return () => {
+      videoCommandRef.current = null;
+    };
+  }, [videoCommandRef]);
+
+  // Listen strictly to messages originating from this main YouTube iframe
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      const iframeWin = iframeRef.current?.contentWindow;
+      if (!iframeWin || e.source !== iframeWin) return;
+      const parsed = parseYouTubeMessage(e);
+      if (!parsed) return;
+
+      if (parsed.type === 'ready') {
+        subscribeYouTubeIframe(iframeRef.current, 'main-video-player');
+        return;
+      }
+
+      if (typeof parsed.currentTime === 'number') {
+        videoCurrentTimeRef.current = parsed.currentTime;
+      }
+
+      if (parsed.type === 'state' && typeof parsed.playerState === 'number') {
+        // Ignore paused signal caused automatically when Desktop hands playback to Dynamic Island
+        if (isOnMenu && !isPortrait && parsed.playerState === 2) return;
+        onVideoPlayingChange(parsed.playerState === 1);
+      }
+    };
+
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [isOnMenu, isPortrait, onVideoPlayingChange, videoCurrentTimeRef]);
+
+  // Desktop handoff: pause hidden main iframe while Desktop Dynamic Island plays live video, and resume on return
+  useEffect(() => {
+    if (!isPortrait && isOnMenu) {
+      if (!wasOnDesktopMenuRef.current) {
+        wasOnDesktopMenuRef.current = true;
+        sendYouTubeCommand(iframeRef.current, 'pauseVideo');
+      }
+    } else {
+      if (wasOnDesktopMenuRef.current) {
+        wasOnDesktopMenuRef.current = false;
+        if (isVideoPlaying) {
+          if (videoCurrentTimeRef.current > 1) {
+            sendYouTubeCommand(iframeRef.current, 'seekTo', [
+              videoCurrentTimeRef.current,
+              true
+            ]);
+          }
+          sendYouTubeCommand(iframeRef.current, 'playVideo');
+        }
+      }
+    }
+  }, [isOnMenu, isPortrait, isVideoPlaying, videoCurrentTimeRef]);
 
   const counts = useMemo(() => {
     const shortsCount = videos.filter((v) => v.isShort).length;
@@ -72,9 +164,16 @@ export const VideoPlayerUI: React.FC<VideoPlayerUIProps> = ({
         }`}
       >
         <iframe
+          ref={iframeRef}
           key={activeVideo.id}
-          src={activeVideo.embedUrl}
+          src={mainEmbedUrl}
           title={activeVideo.title}
+          onLoad={() => {
+            subscribeYouTubeIframe(iframeRef.current, 'main-video-player');
+            window.setTimeout(() => {
+              subscribeYouTubeIframe(iframeRef.current, 'main-video-player');
+            }, 450);
+          }}
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           allowFullScreen
           referrerPolicy="strict-origin-when-cross-origin"
