@@ -66,7 +66,7 @@ export const TrackIdModal: React.FC<TrackIdModalProps> = ({ open, onClose }) => 
 
     setSubmitting(true);
     try {
-      const res = await fetch('./api/track-requests', {
+      const res = await fetch('/api/track-requests', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

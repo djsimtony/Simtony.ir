@@ -44,7 +44,7 @@ function isLoginRateLimited(ip: string): boolean {
   const now = Date.now();
   const windowMs = 10 * 60 * 1000;
   const recent = (loginAttemptsByIp.get(ip) ?? []).filter((ts) => now - ts < windowMs);
-  if (recent.length >= 12) {
+  if (recent.length >= 25) {
     loginAttemptsByIp.set(ip, recent);
     return true;
   }
@@ -875,19 +875,22 @@ async function startServer() {
     const password1 = typeof body.password1 === 'string' ? body.password1 : '';
     const password2 = typeof body.password2 === 'string' ? body.password2 : '';
 
-    const okUser = verifySecretField(
-      username,
-      process.env.ADMIN_USERNAME,
-      DEFAULT_ADMIN_DIGESTS.username
-    );
+    const configuredUsername = process.env.ADMIN_USERNAME?.trim();
+    const okUser = configuredUsername
+      ? safeEqualText(username.toUpperCase(), configuredUsername.toUpperCase())
+      : verifySecretField(
+          username.toUpperCase(),
+          undefined,
+          DEFAULT_ADMIN_DIGESTS.username
+        );
     const okPass1 = verifySecretField(
       password1,
-      process.env.ADMIN_PASSWORD_1,
+      process.env.ADMIN_PASSWORD_1?.trim(),
       DEFAULT_ADMIN_DIGESTS.password1
     );
     const okPass2 = verifySecretField(
       password2,
-      process.env.ADMIN_PASSWORD_2,
+      process.env.ADMIN_PASSWORD_2?.trim(),
       DEFAULT_ADMIN_DIGESTS.password2
     );
 

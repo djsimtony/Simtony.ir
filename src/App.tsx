@@ -75,6 +75,19 @@ export function App() {
   const hudTimerRef = useRef<number | null>(null);
 
   const isPortrait = useIsPortrait();
+  const [isCoarseTouchOnly, setIsCoarseTouchOnly] = useState(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(hover: none) and (pointer: coarse)');
+    const sync = () => setIsCoarseTouchOnly(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  const isDesktopClient = !isPortrait || !isCoarseTouchOnly;
+
   const { gyroRef, requestGyroPermission } = useDeviceGyroscope(
     isPortrait && isReactiveEnabled
   );
@@ -560,7 +573,7 @@ export function App() {
                 onOpenArtwork={() => setIsArtworkOpen(true)}
                 onOpenDetails={(ep) => setDetailsEpisode(ep)}
                 onOpenAdminPanel={
-                  isPortrait ? undefined : () => setIsAdminOpen(true)
+                  isDesktopClient ? () => setIsAdminOpen(true) : undefined
                 }
               />
             ) : (
@@ -671,7 +684,7 @@ export function App() {
       />
 
       {/* Desktop-Only Secret Admin Panel Modal */}
-      {!isPortrait && (
+      {isDesktopClient && (
         <AdminPanelModal
           open={isAdminOpen}
           onClose={() => setIsAdminOpen(false)}

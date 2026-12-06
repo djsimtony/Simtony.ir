@@ -5,6 +5,8 @@ import {
   Disc3,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   KeyRound,
   Lock,
   LogOut,
@@ -44,12 +46,20 @@ function formatDateTime(iso: string): string {
   }).format(new Date(ts));
 }
 
+function normalizeDigits(value: string): string {
+  return value
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660));
+}
+
 export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ open, onClose }) => {
   // Keep admin Bearer token strictly in React memory (never localStorage/sessionStorage)
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [username, setUsername] = useState('');
   const [password1, setPassword1] = useState('');
   const [password2, setPassword2] = useState('');
+  const [showPass1, setShowPass1] = useState(false);
+  const [showPass2, setShowPass2] = useState(false);
   const [loginError, setLoginError] = useState<string | null>(null);
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
@@ -63,7 +73,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ open, onClose 
     setLoadingList(true);
     setListError(null);
     try {
-      const res = await fetch('./api/admin/track-requests', {
+      const res = await fetch('/api/admin/track-requests', {
         headers: {
           Authorization: `Bearer ${token}`,
           Accept: 'application/json'
@@ -122,13 +132,13 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ open, onClose 
     setIsLoggingIn(true);
 
     try {
-      const res = await fetch('./api/admin/login', {
+      const res = await fetch('/api/admin/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           username: username.trim(),
-          password1,
-          password2
+          password1: normalizeDigits(password1.trim()),
+          password2: password2.trim()
         })
       });
       const data = (await res.json().catch(() => null)) as {
@@ -154,7 +164,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ open, onClose 
   const handleStatusChange = async (id: string, status: TrackRequestStatus) => {
     if (!authToken) return;
     try {
-      const res = await fetch(`./api/admin/track-requests/${encodeURIComponent(id)}`, {
+      const res = await fetch(`/api/admin/track-requests/${encodeURIComponent(id)}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -179,7 +189,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ open, onClose 
   const handleDelete = async (id: string) => {
     if (!authToken) return;
     try {
-      const res = await fetch(`./api/admin/track-requests/${encodeURIComponent(id)}`, {
+      const res = await fetch(`/api/admin/track-requests/${encodeURIComponent(id)}`, {
         method: 'DELETE',
         headers: { Authorization: `Bearer ${authToken}` }
       });
@@ -308,15 +318,25 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ open, onClose 
                 <Lock className="h-3.5 w-3.5 text-[#f472b6]" />
                 <span>Password 1</span>
               </span>
-              <input
-                type="password"
-                required
-                autoComplete="current-password"
-                value={password1}
-                onChange={(e) => setPassword1(e.target.value)}
-                placeholder="Enter primary password"
-                className="rounded-xl border border-white/20 bg-black/40 px-3.5 py-2.5 text-xs text-white placeholder-white/40 outline-none transition focus:border-[#7dd3fc]"
-              />
+              <div className="relative">
+                <input
+                  type={showPass1 ? 'text' : 'password'}
+                  required
+                  autoComplete="current-password"
+                  value={password1}
+                  onChange={(e) => setPassword1(e.target.value)}
+                  placeholder="Enter primary password"
+                  className="w-full rounded-xl border border-white/20 bg-black/40 py-2.5 pl-3.5 pr-10 text-xs text-white placeholder-white/40 outline-none transition focus:border-[#7dd3fc]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPass1((p) => !p)}
+                  aria-label={showPass1 ? 'Hide Password 1' : 'Show Password 1'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer text-white/60 hover:text-white"
+                >
+                  {showPass1 ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </label>
 
             <label className="flex flex-col gap-1">
@@ -324,15 +344,25 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ open, onClose 
                 <KeyRound className="h-3.5 w-3.5 text-[#fbbf24]" />
                 <span>Password 2</span>
               </span>
-              <input
-                type="password"
-                required
-                autoComplete="off"
-                value={password2}
-                onChange={(e) => setPassword2(e.target.value)}
-                placeholder="Enter secondary password"
-                className="rounded-xl border border-white/20 bg-black/40 px-3.5 py-2.5 text-xs text-white placeholder-white/40 outline-none transition focus:border-[#7dd3fc]"
-              />
+              <div className="relative">
+                <input
+                  type={showPass2 ? 'text' : 'password'}
+                  required
+                  autoComplete="off"
+                  value={password2}
+                  onChange={(e) => setPassword2(e.target.value)}
+                  placeholder="Enter secondary password"
+                  className="w-full rounded-xl border border-white/20 bg-black/40 py-2.5 pl-3.5 pr-10 text-xs text-white placeholder-white/40 outline-none transition focus:border-[#7dd3fc]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPass2((p) => !p)}
+                  aria-label={showPass2 ? 'Hide Password 2' : 'Show Password 2'}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer text-white/60 hover:text-white"
+                >
+                  {showPass2 ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
             </label>
 
             <button

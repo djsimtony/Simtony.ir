@@ -52,6 +52,8 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
   onOpenAdminPanel
 }) => {
   const [isSingleColor, setIsSingleColor] = useState(false);
+  const isSingleColorRef = useRef(false);
+  isSingleColorRef.current = isSingleColor;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const glowRef = useRef<HTMLDivElement>(null);
   const peaksRef = useRef<Float32Array>(new Float32Array(DISPLAY_BAR_COUNT));
@@ -130,7 +132,7 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
         let r: number;
         let g: number;
         let b: number;
-        if (isSingleColor) {
+        if (isSingleColorRef.current) {
           [r, g, b] = MONO_COLOR;
         } else {
           const normX = i / (DISPLAY_BAR_COUNT - 1);
@@ -220,28 +222,29 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
       cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  }, [isPlaying, isReactiveEnabled, isSingleColor, metricsRef]);
+  }, [isPlaying, isReactiveEnabled, metricsRef]);
 
   const handleVisualizerClick = () => {
     const nextSingleColor = !isSingleColor;
     setIsSingleColor(nextSingleColor);
 
-    if (isPortrait || !onOpenAdminPanel) {
+    if (!onOpenAdminPanel) {
       adminClickCountRef.current = 0;
       return;
     }
 
     const now = performance.now();
-    if (now - lastAdminClickAtRef.current > 3000) {
+    if (now - lastAdminClickAtRef.current > 5000) {
       adminClickCountRef.current = 1;
     } else {
       adminClickCountRef.current += 1;
     }
     lastAdminClickAtRef.current = now;
 
-    // Trigger Desktop Admin Login strictly on 10 clicks ending on Multi Color mode
-    if (adminClickCountRef.current >= 10 && !nextSingleColor) {
+    // Trigger Desktop Admin Login on 10 clicks (ensure Multi Color is active when opening)
+    if (adminClickCountRef.current >= 10) {
       adminClickCountRef.current = 0;
+      setIsSingleColor(false);
       onOpenAdminPanel();
     }
   };
@@ -252,7 +255,7 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
       onClick={handleVisualizerClick}
       aria-label="Sound View — Tap to switch single-color and multi-color spectrum"
       title="Tap to toggle Single-Color / Multi-Color Sound View"
-      className="liquid-glass-subtle relative flex min-h-0 w-full flex-1 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl px-3.5 py-3 text-left transition touch-manipulation hover:border-[#7dd3fc]/50 focus-visible:outline-2 focus-visible:outline-[#7dd3fc]"
+      className="liquid-glass-subtle relative flex min-h-0 w-full flex-1 cursor-pointer select-none flex-col justify-between overflow-hidden rounded-2xl px-3.5 py-3 text-left transition touch-manipulation hover:border-[#7dd3fc]/50 focus-visible:outline-2 focus-visible:outline-[#7dd3fc]"
     >
       {/* Multi-Color or Single-Color Non-Green Specular Ambient Glow */}
       <div
