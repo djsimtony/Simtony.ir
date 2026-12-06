@@ -166,14 +166,14 @@ export const AmbientGlow: React.FC<AmbientGlowProps> = ({
         />
       </div>
 
-      {/* Multi-Color Non-Green Audio-Reactive Light Ring Around Phone Silhouette */}
+      {/* Soft Diffuse Stage Atmosphere Behind Phone Silhouette */}
       <div className="absolute inset-0 flex items-center justify-center">
         <div
           ref={auraRingRef}
-          className="h-[28rem] w-[45rem] rounded-full blur-[24px] will-change-transform"
+          className="h-[34rem] w-[34rem] rounded-full blur-[54px] will-change-transform"
           style={{
             background:
-              'conic-gradient(from 0deg, rgba(236,72,153,0.72), rgba(56,189,248,0.72), rgba(244,63,94,0.68), rgba(96,165,250,0.72), rgba(245,158,11,0.62), rgba(244,114,182,0.72), rgba(236,72,153,0.72))'
+              'conic-gradient(from 0deg, rgba(236,72,153,0.45), rgba(56,189,248,0.45), rgba(244,63,94,0.42), rgba(96,165,250,0.45), rgba(245,158,11,0.38), rgba(244,114,182,0.45), rgba(236,72,153,0.45))'
           }}
         />
       </div>

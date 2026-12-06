@@ -297,7 +297,7 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
           'radial-gradient(circle at 16% 18%, rgba(236,72,153,0.28) 0%, rgba(56,16,44,0.6) 44%, rgba(12,6,20,0.98) 100%)'
       }}
     >
-      {/* Faded Night Portrait Atmospheric Backdrop in Music Screen */}
+      {/* Full-Bleed Faded Night Portrait Atmospheric Backdrop in Music Screen */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 overflow-hidden"
@@ -306,23 +306,21 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
           className="absolute inset-0"
           style={{
             background:
-              'radial-gradient(ellipse at 56% 58%, rgba(236,72,153,0.24) 0%, rgba(56,189,248,0.16) 40%, transparent 74%)'
+              'radial-gradient(ellipse at 54% 48%, rgba(236,72,153,0.28) 0%, rgba(56,189,248,0.18) 42%, transparent 78%)'
           }}
         />
         <img
           src={MIX_META.musicPortraitSrc}
           alt=""
           referrerPolicy="no-referrer"
-          className={`absolute select-none object-contain opacity-25 mix-blend-lighten ${
-            isPortrait
-              ? 'bottom-0 left-1/2 h-[76%] w-[96%] -translate-x-1/2'
-              : 'bottom-0 right-4 h-[98%] w-[46%]'
+          className={`absolute inset-0 h-full w-full select-none object-cover opacity-30 mix-blend-lighten ${
+            isPortrait ? 'object-[50%_20%]' : 'object-[68%_22%]'
           }`}
           style={{
             maskImage:
-              'radial-gradient(ellipse at 52% 48%, rgba(0,0,0,0.92) 26%, rgba(0,0,0,0.45) 60%, transparent 88%)',
+              'radial-gradient(ellipse 50% 50% at 50% 48%, rgba(0,0,0,0.95) 26%, rgba(0,0,0,0.46) 66%, transparent 98%)',
             WebkitMaskImage:
-              'radial-gradient(ellipse at 52% 48%, rgba(0,0,0,0.92) 26%, rgba(0,0,0,0.45) 60%, transparent 88%)'
+              'radial-gradient(ellipse 50% 50% at 50% 48%, rgba(0,0,0,0.95) 26%, rgba(0,0,0,0.46) 66%, transparent 98%)'
           }}
         />
       </div>

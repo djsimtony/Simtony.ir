@@ -46,7 +46,7 @@ export const LogoBootScreen: React.FC<LogoBootScreenProps> = ({
           'radial-gradient(circle at 24% 24%, rgba(236,72,153,0.34) 0%, rgba(56,189,248,0.18) 46%, rgba(12,6,20,0.98) 100%)'
       }}
     >
-      {/* Faded Artist Portrait Backdrop on Entry Launcher Screen */}
+      {/* Full-Bleed Faded Artist Portrait Backdrop on Entry Launcher Screen */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 overflow-hidden"
@@ -55,23 +55,21 @@ export const LogoBootScreen: React.FC<LogoBootScreenProps> = ({
           className="absolute inset-0"
           style={{
             background:
-              'radial-gradient(ellipse at 50% 54%, rgba(244,114,182,0.32) 0%, rgba(125,211,252,0.22) 38%, transparent 72%)'
+              'radial-gradient(ellipse at 50% 48%, rgba(244,114,182,0.34) 0%, rgba(125,211,252,0.22) 42%, transparent 76%)'
           }}
         />
         <img
           src={MIX_META.bootPortraitSrc}
           alt=""
           referrerPolicy="no-referrer"
-          className={`absolute left-1/2 -translate-x-1/2 select-none object-contain opacity-30 ${
-            isPortrait
-              ? 'bottom-0 h-[78%] w-[94%]'
-              : 'bottom-0 h-[96%] w-[52%]'
+          className={`absolute inset-0 h-full w-full select-none object-cover opacity-35 ${
+            isPortrait ? 'object-[50%_22%]' : 'object-[50%_18%]'
           }`}
           style={{
             maskImage:
-              'radial-gradient(ellipse at 50% 48%, rgba(0,0,0,0.92) 30%, rgba(0,0,0,0.45) 62%, transparent 88%)',
+              'radial-gradient(ellipse 50% 50% at 50% 48%, rgba(0,0,0,0.95) 26%, rgba(0,0,0,0.48) 66%, transparent 98%)',
             WebkitMaskImage:
-              'radial-gradient(ellipse at 50% 48%, rgba(0,0,0,0.92) 30%, rgba(0,0,0,0.45) 62%, transparent 88%)'
+              'radial-gradient(ellipse 50% 50% at 50% 48%, rgba(0,0,0,0.95) 26%, rgba(0,0,0,0.48) 66%, transparent 98%)'
           }}
         />
       </div>

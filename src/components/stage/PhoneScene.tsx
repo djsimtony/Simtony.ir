@@ -86,15 +86,6 @@ const SCREEN_BASE_STYLE: React.CSSProperties = {
   willChange: 'transform'
 };
 
-const CHASE_RING_MASK_STYLE: React.CSSProperties = {
-  padding: '3.5px',
-  WebkitMask:
-    'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
-  WebkitMaskComposite: 'xor',
-  maskComposite: 'exclude',
-  opacity: 0
-};
-
 export const PhoneScene: React.FC<PhoneSceneProps> = ({
   isPlaying,
   isReactiveEnabled,
@@ -109,7 +100,6 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
 }) => {
   const [contextLost, setContextLost] = useState(false);
   const screenElRef = useRef<HTMLDivElement>(null);
-  const frameChaseRef = useRef<HTMLDivElement>(null);
   const webglSupported = useMemo(() => isWebGLAvailable(), []);
   const isSoftwareGl = useMemo(() => detectSoftwareWebGL(), []);
 
@@ -140,7 +130,7 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
     return (
       <div className="relative z-10 flex h-full w-full items-center justify-center px-4 py-16">
         <div
-          className={`relative overflow-hidden border-4 border-[#3b152a] bg-[#100614] shadow-[0_24px_80px_rgba(236,72,153,0.35)] ${
+          className={`relative overflow-hidden border-4 border-[#6c1944] bg-[#100614] shadow-[0_24px_80px_rgba(236,72,153,0.35)] ${
             isPortrait
               ? 'h-[72vh] max-h-[900px] w-full max-w-[416px] rounded-[44px]'
               : 'h-[416px] w-full max-w-[900px] rounded-[44px]'
@@ -172,7 +162,7 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
         <ResponsiveCamera isPortrait={isPortrait} />
         <StudioEnvironment />
 
-        {/* Three-Point Studio Lighting tuned for Matte Pink Titanium & Bright Sky Blue Accents */}
+        {/* Soft Studio Lighting tuned for Matte Liquid Silicone Rose-Pink Case & Sky Blue Accents */}
         <hemisphereLight args={HEMI_ARGS} />
         <directionalLight position={[4.8, 5.2, 5.4]} intensity={1.15} color="#fff1f2" />
         <directionalLight position={[-5.2, -2.8, 3.2]} intensity={0.78} color="#7dd3fc" />
@@ -194,31 +184,23 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
           metricsRef={metricsRef}
           gyroRef={gyroRef}
           screenElRef={screenElRef}
-          frameChaseRef={frameChaseRef}
           onHardwareVolumeUp={onHardwareVolumeUp}
           onHardwareVolumeDown={onHardwareVolumeDown}
           onHardwareToggleMute={onHardwareToggleMute}
         />
       </Canvas>
 
-      {/* Pixel-Locked LCD Display Layer projected directly from the 4 3D OLED corners */}
+      {/* Pixel-Locked LCD Display Layer projected flush inside the 3D Silicone Frame */}
       <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden">
         <div
           ref={screenElRef}
           style={SCREEN_BASE_STYLE}
-          className={`pointer-events-auto overflow-hidden border border-white/15 bg-[#100614] text-white shadow-[inset_0_0_24px_rgba(0,0,0,0.85)] select-none touch-manipulation ${
+          className={`pointer-events-auto overflow-hidden bg-[#100614] text-white shadow-[inset_0_0_24px_rgba(0,0,0,0.85)] select-none touch-manipulation ${
             isPortrait
               ? 'h-[900px] w-[416px] rounded-[44px]'
               : 'h-[416px] w-[900px] rounded-[44px]'
           }`}
         >
-          {/* Traveling Segmented Multi-Color Light Ring Around Frame Bezel */}
-          <div
-            ref={frameChaseRef}
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-50 rounded-[44px] transition-opacity duration-200"
-            style={CHASE_RING_MASK_STYLE}
-          />
 
           {/* Dynamic Island Pill */}
           {isPortrait ? (
