@@ -23,7 +23,7 @@ const RGBIC_PALETTE: readonly [number, number, number][] = [
 const EFFECT_COUNT = 6;
 const EFFECT_MIN_SWITCH_SEC = 7.4;
 const EFFECT_MAX_SEC = 10.0;
-const EFFECT_CROSSFADE_SEC = 1.15;
+const EFFECT_CROSSFADE_SEC = 1.25;
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -52,8 +52,8 @@ export function buildPerimeterNodes(
   height: number,
   radius: number,
   isPortrait: boolean,
-  count = 180,
-  insetPx = 10
+  count = 220,
+  insetPx = 11.1
 ): PerimeterNode[] {
   const inset = insetPx;
   const left = inset;
@@ -109,7 +109,7 @@ export function buildPerimeterNodes(
     // Portrait: TOP half = MID (0), BOTTOM half = HIGH (1)
     // Landscape: LEFT half = MID (0), RIGHT half = HIGH (1)
     const axisNorm = isPortrait ? y / height : x / width;
-    const zoneHighWeight = clamp01((axisNorm - 0.5) * 4.2 + 0.5);
+    const zoneHighWeight = clamp01((axisNorm - 0.5) * 4.0 + 0.5);
 
     nodes.push({ x, y, u, zoneHighWeight });
   }
@@ -122,7 +122,6 @@ export interface FrameLightControllerState {
   prevEffect: number;
   lastSwitchTime: number;
   phase: number;
-  highSparkAccum: number;
 }
 
 export function createFrameLightState(): FrameLightControllerState {
@@ -130,8 +129,7 @@ export function createFrameLightState(): FrameLightControllerState {
     currentEffect: 0,
     prevEffect: 0,
     lastSwitchTime: 0,
-    phase: 0,
-    highSparkAccum: 0
+    phase: 0
   };
 }
 
@@ -139,14 +137,13 @@ interface SegmentEval {
   r: number;
   g: number;
   b: number;
-  alpha: number;
-  thickness: number;
+  intensity: number;
 }
 
 const tmpRgbA: [number, number, number] = [255, 46, 147];
 const tmpRgbB: [number, number, number] = [56, 189, 248];
-const evalCurr: SegmentEval = { r: 255, g: 46, b: 147, alpha: 1, thickness: 3 };
-const evalPrev: SegmentEval = { r: 255, g: 46, b: 147, alpha: 1, thickness: 3 };
+const evalCurr: SegmentEval = { r: 255, g: 46, b: 147, intensity: 1 };
+const evalPrev: SegmentEval = { r: 255, g: 46, b: 147, intensity: 1 };
 
 function shortestLoopDist(a: number, b: number): number {
   const diff = Math.abs(a - b) % 1;
@@ -177,30 +174,30 @@ function evaluateEffectAtNode(
 
   switch (effectId) {
     case 0: {
-      // 1) RGBIC Rainbow Flow (No Green) — full continuous spectrum gliding with Mid/High modulation
-      const color = sampleRgbicColor(node.u * 2.2 - phase * 0.28, tmpRgbA);
-      const sparkle =
-        wH * Math.pow(highVal, 1.5) * (0.5 + 0.5 * Math.sin(node.u * 88 + time * 18));
-      out.r = color[0] + (255 - color[0]) * sparkle * 0.72;
-      out.g = color[1] + (255 - color[1]) * sparkle * 0.72;
-      out.b = color[2] + (255 - color[2]) * sparkle * 0.72;
-      out.alpha = clamp01(0.45 + localDrive * 0.55 + sparkle * 0.25);
-      out.thickness = 3.2 + localDrive * 3.8 + localBin * 1.6;
+      // 1) Silk Spectrum Flow (No Green) — continuous velvet gradient gliding softly with Mid/High
+      const color = sampleRgbicColor(node.u * 1.8 - phase * 0.24, tmpRgbA);
+      const satinWave =
+        0.5 + 0.5 * Math.sin(node.u * Math.PI * 4 - phase * 1.45);
+      const pearlSheen = wH * Math.pow(highVal, 1.35) * satinWave * 0.45;
+      out.r = color[0] + (255 - color[0]) * pearlSheen;
+      out.g = color[1] + (255 - color[1]) * pearlSheen;
+      out.b = color[2] + (255 - color[2]) * pearlSheen;
+      out.intensity = clamp01(0.42 + localDrive * 0.44 + satinWave * 0.16);
       break;
     }
 
     case 1: {
-      // 2) JBL Dual Comet Chase — Warm Rose/Gold Mid Comet vs Electric Sky/White High Comet
-      const headA = (phase * 0.42) % 1;
+      // 2) Soft Dual Comet Glide — Long diffused Rose/Gold Mid & Sky/Pearl High sweeps
+      const headA = (phase * 0.36) % 1;
       const headB = (headA + 0.5) % 1;
       const dA = (node.u - headA + 1) % 1;
       const dB = (node.u - headB + 1) % 1;
 
-      const tailA = Math.pow(clamp01(1 - dA / 0.28), 2.0) * (0.45 + midVal * 0.75);
-      const tailB = Math.pow(clamp01(1 - dB / 0.28), 2.0) * (0.45 + highVal * 0.75);
-      const ambient = 0.14 + localDrive * 0.28;
+      const tailA = Math.pow(clamp01(1 - dA / 0.36), 1.85) * (0.48 + midVal * 0.58);
+      const tailB = Math.pow(clamp01(1 - dB / 0.36), 1.85) * (0.48 + highVal * 0.58);
+      const ambient = 0.2 + localDrive * 0.22;
 
-      const cMid = sampleRgbicColor(0.06 + midVal * 0.22, tmpRgbA);
+      const cMid = sampleRgbicColor(0.06 + midVal * 0.2, tmpRgbA);
       const cHigh = sampleRgbicColor(0.76 + highVal * 0.14, tmpRgbB);
 
       const sum = tailA + tailB + 0.001;
@@ -214,98 +211,91 @@ function evaluateEffectAtNode(
         (cMid[2] * tailA + cHigh[2] * tailB + (cMid[2] * wM + cHigh[2] * wH) * ambient) /
         (sum + ambient);
 
-      const tipBoost = Math.pow(Math.max(tailA, tailB), 2.8);
-      out.r = out.r + (255 - out.r) * tipBoost * 0.65;
-      out.g = out.g + (255 - out.g) * tipBoost * 0.65;
-      out.b = out.b + (255 - out.b) * tipBoost * 0.65;
-      out.alpha = clamp01(ambient + Math.max(tailA, tailB) * 0.92);
-      out.thickness = 2.6 + Math.max(tailA, tailB) * 4.4 + localDrive * 1.6;
+      const tipGlow = Math.pow(Math.max(tailA, tailB), 2.4) * 0.42;
+      out.r = out.r + (255 - out.r) * tipGlow;
+      out.g = out.g + (255 - out.g) * tipGlow;
+      out.b = out.b + (255 - out.b) * tipGlow;
+      out.intensity = clamp01(ambient + Math.max(tailA, tailB) * 0.85);
       break;
     }
 
     case 2: {
-      // 3) JBL Pulse Split Equalizer — Mid pole radiates from Left/Top; High pole radiates from Right/Bottom
-      const midFill = clamp01(0.18 + midVal * 0.44 + midBin * 0.16);
-      const highFill = clamp01(0.18 + highVal * 0.44 + highBin * 0.16);
+      // 3) Diffused Split Equalizer — Soft Mid glow from Left/Top vs High glow from Right/Bottom
+      const midFill = clamp01(0.24 + midVal * 0.42 + midBin * 0.16);
+      const highFill = clamp01(0.24 + highVal * 0.42 + highBin * 0.16);
 
       const midZoneHit =
-        axis01 < 0.5 ? clamp01(1 - (axis01 - midFill * 0.95) * 7.5) : 0;
+        axis01 < 0.5 ? clamp01(1 - (axis01 - midFill * 0.96) * 5.2) : 0;
       const highZoneHit =
-        axis01 >= 0.5 ? clamp01(1 - (1 - axis01 - highFill * 0.95) * 7.5) : 0;
+        axis01 >= 0.5 ? clamp01(1 - (1 - axis01 - highFill * 0.96) * 5.2) : 0;
       const meter = Math.max(midZoneHit, highZoneHit);
 
-      const cMid = sampleRgbicColor(0.02 + axis01 * 0.48 + time * 0.05, tmpRgbA);
-      const cHigh = sampleRgbicColor(0.68 + (1 - axis01) * 0.28 + time * 0.05, tmpRgbB);
+      const cMid = sampleRgbicColor(0.02 + axis01 * 0.44 + time * 0.04, tmpRgbA);
+      const cHigh = sampleRgbicColor(0.68 + (1 - axis01) * 0.26 + time * 0.04, tmpRgbB);
 
       out.r = cMid[0] * wM + cHigh[0] * wH;
       out.g = cMid[1] * wM + cHigh[1] * wH;
       out.b = cMid[2] * wM + cHigh[2] * wH;
-      out.alpha = clamp01(0.18 + meter * 0.82);
-      out.thickness = 2.4 + meter * 4.8;
+      out.intensity = clamp01(0.22 + meter * 0.78);
       break;
     }
 
     case 3: {
-      // 4) RGBIC Pixel Marquee — Crisp addressable LED blocks marching with Hi-Hat sparkle
-      const segs = 16;
-      const pos = (((node.u * segs + phase * 1.9) % segs) + segs) % segs;
-      const idx = Math.floor(pos);
-      const inSeg = pos - idx;
-      const blockMask =
-        inSeg < 0.58 ? clamp01(Math.sin((inSeg / 0.58) * Math.PI) * 1.65) : 0.08;
+      // 4) Velvet Neon Satin Ribbon — Seamless silky waves (completely bead-free & SMD-free)
+      const wave1 = 0.5 + 0.5 * Math.sin(node.u * Math.PI * 2 + phase * 1.35);
+      const wave2 = 0.5 + 0.5 * Math.cos(node.u * Math.PI * 4 - phase * 0.95);
+      const silkWave = clamp01(wave1 * 0.62 + wave2 * 0.38);
 
-      const color = sampleRgbicColor(idx / segs + phase * 0.08, tmpRgbA);
-      const hiFlash =
-        wH > 0.35 && highVal > 0.38 && (idx + Math.floor(time * 12)) % 3 === 0
-          ? highVal * 0.85
-          : 0;
-
-      out.r = color[0] + (255 - color[0]) * hiFlash;
-      out.g = color[1] + (255 - color[1]) * hiFlash;
-      out.b = color[2] + (255 - color[2]) * hiFlash;
-      out.alpha = clamp01(blockMask * (0.48 + localDrive * 0.52) + hiFlash * 0.4);
-      out.thickness = 2.6 + blockMask * (2.2 + localDrive * 3.2);
-      break;
-    }
-
-    case 4: {
-      // 5) Liquid Neon Aurora Wave — Smooth organic overlapping RGBIC waves driven by Mid vs High
-      const waveA = 0.5 + 0.5 * Math.sin(node.u * Math.PI * 4 - phase * 2.1);
-      const waveB = 0.5 + 0.5 * Math.cos(node.u * Math.PI * 6 + phase * 1.6);
-      const blend = clamp01(waveA * 0.58 + waveB * 0.42);
-
-      const cMid = sampleRgbicColor(0.0 + waveA * 0.42 + time * 0.04, tmpRgbA);
-      const cHigh = sampleRgbicColor(0.55 + waveB * 0.36 + time * 0.04, tmpRgbB);
+      const cMid = sampleRgbicColor(0.08 + wave1 * 0.34 + time * 0.03, tmpRgbA);
+      const cHigh = sampleRgbicColor(0.62 + wave2 * 0.3 + time * 0.03, tmpRgbB);
+      const shimmer = wH * Math.pow(highVal, 1.4) * silkWave * 0.35;
 
       out.r = cMid[0] * wM + cHigh[0] * wH;
       out.g = cMid[1] * wM + cHigh[1] * wH;
       out.b = cMid[2] * wM + cHigh[2] * wH;
-      out.alpha = clamp01(0.28 + blend * (0.44 + localDrive * 0.42));
-      out.thickness = 2.8 + blend * 2.8 + localDrive * 2.8;
+      out.r += (255 - out.r) * shimmer;
+      out.g += (255 - out.g) * shimmer;
+      out.b += (255 - out.b) * shimmer;
+      out.intensity = clamp01(0.28 + silkWave * (0.38 + localDrive * 0.36));
+      break;
+    }
+
+    case 4: {
+      // 5) Liquid Neon Aurora — Organic slow-breathing layered waves driven by Mid vs High
+      const waveA = 0.5 + 0.5 * Math.sin(node.u * Math.PI * 4 - phase * 1.7);
+      const waveB = 0.5 + 0.5 * Math.cos(node.u * Math.PI * 6 + phase * 1.25);
+      const blend = clamp01(waveA * 0.56 + waveB * 0.44);
+
+      const cMid = sampleRgbicColor(0.0 + waveA * 0.4 + time * 0.035, tmpRgbA);
+      const cHigh = sampleRgbicColor(0.56 + waveB * 0.34 + time * 0.035, tmpRgbB);
+
+      out.r = cMid[0] * wM + cHigh[0] * wH;
+      out.g = cMid[1] * wM + cHigh[1] * wH;
+      out.b = cMid[2] * wM + cHigh[2] * wH;
+      out.intensity = clamp01(0.32 + blend * (0.4 + localDrive * 0.36));
       break;
     }
 
     default: {
-      // 6) Beat Bounce Collision — Mid & High pulses converge toward midpoint & flash together
-      const sweep = Math.abs(((phase * 0.55) % 2) - 1);
+      // 6) Beat Horizon Bloom — Broad Gaussian Mid & High sweeps meeting cleanly at center
+      const sweep = Math.abs(((phase * 0.48) % 2) - 1);
       const dMidPulse = Math.abs(axis01 - sweep * 0.52);
       const dHighPulse = Math.abs(axis01 - (1 - sweep * 0.52));
-      const beamM = Math.exp(-dMidPulse * dMidPulse * 55) * (0.55 + midVal * 0.65);
-      const beamH = Math.exp(-dHighPulse * dHighPulse * 55) * (0.55 + highVal * 0.65);
-      const collisionFlash =
-        sweep > 0.82
-          ? Math.pow((sweep - 0.82) / 0.18, 1.5) * Math.exp(-Math.pow(axis01 - 0.5, 2) * 32)
+      const beamM = Math.exp(-dMidPulse * dMidPulse * 28) * (0.55 + midVal * 0.58);
+      const beamH = Math.exp(-dHighPulse * dHighPulse * 28) * (0.55 + highVal * 0.58);
+      const collisionBloom =
+        sweep > 0.78
+          ? Math.pow((sweep - 0.78) / 0.22, 1.4) * Math.exp(-Math.pow(axis01 - 0.5, 2) * 18) * 0.72
           : 0;
 
-      const cMid = sampleRgbicColor(0.1 + midVal * 0.25, tmpRgbA);
+      const cMid = sampleRgbicColor(0.1 + midVal * 0.24, tmpRgbA);
       const cHigh = sampleRgbicColor(0.75 + highVal * 0.18, tmpRgbB);
-      const mTotal = clamp01(beamM + beamH + collisionFlash);
+      const mTotal = clamp01(beamM + beamH + collisionBloom);
 
-      out.r = (cMid[0] * beamM + cHigh[0] * beamH + 255 * collisionFlash) / (mTotal + 0.001);
-      out.g = (cMid[1] * beamM + cHigh[1] * beamH + 255 * collisionFlash) / (mTotal + 0.001);
-      out.b = (cMid[2] * beamM + cHigh[2] * beamH + 255 * collisionFlash) / (mTotal + 0.001);
-      out.alpha = clamp01(0.22 + mTotal * 0.85);
-      out.thickness = 2.8 + mTotal * 4.6 + localDrive * 1.4;
+      out.r = (cMid[0] * beamM + cHigh[0] * beamH + 255 * collisionBloom) / (mTotal + 0.001);
+      out.g = (cMid[1] * beamM + cHigh[1] * beamH + 255 * collisionBloom) / (mTotal + 0.001);
+      out.b = (cMid[2] * beamM + cHigh[2] * beamH + 255 * collisionBloom) / (mTotal + 0.001);
+      out.intensity = clamp01(0.24 + mTotal * 0.78);
       break;
     }
   }
@@ -327,21 +317,21 @@ export function drawFrameLightLine(
   const w = canvas.width;
   const h = canvas.height;
 
-  // Solid black emissive base ensures unlit silicone areas have zero stray emission
+  // Solid black emissive base (invisible under AdditiveBlending)
   ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, w, h);
 
   if (!active || nodes.length < 4) return;
 
-  const mid = clamp01(metrics.mid * 1.18);
-  const high = clamp01(metrics.treble * 1.32);
-  const midHigh = clamp01(mid * 0.5 + high * 0.58);
+  const mid = clamp01(metrics.mid * 1.15);
+  const high = clamp01(metrics.treble * 1.28);
+  const midHigh = clamp01(mid * 0.5 + high * 0.55);
 
   if (state.lastSwitchTime === 0) {
     state.lastSwitchTime = time;
   }
 
-  state.phase += dt * (0.48 + mid * 0.52 + high * 0.68);
+  state.phase += dt * (0.44 + mid * 0.48 + high * 0.62);
 
   // Auto-switch RGBIC/JBL effect every 10s (or on strong rhythmic peaks after 7.4s)
   const sinceSwitch = time - state.lastSwitchTime;
@@ -367,17 +357,14 @@ export function drawFrameLightLine(
       ? ((bins[Math.floor(len * 0.72)] ?? 0.2) + (bins[Math.floor(len * 0.9)] ?? 0.2)) * 0.5
       : high;
 
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-
   const count = nodes.length;
+  const colorsR = new Float32Array(count);
+  const colorsG = new Float32Array(count);
+  const colorsB = new Float32Array(count);
+  const intensities = new Float32Array(count);
 
   for (let i = 0; i < count; i++) {
     const a = nodes[i];
-    const b = nodes[(i + 1) % count];
-    if (shortestLoopDist(a.u, b.u) > 0.2) continue;
-
     evaluateEffectAtNode(
       state.currentEffect,
       a,
@@ -392,12 +379,6 @@ export function drawFrameLightLine(
       h,
       evalCurr
     );
-
-    let r = evalCurr.r;
-    let g = evalCurr.g;
-    let bl = evalCurr.b;
-    let alpha = evalCurr.alpha;
-    let thickness = evalCurr.thickness;
 
     if (inTransition) {
       evaluateEffectAtNode(
@@ -414,31 +395,56 @@ export function drawFrameLightLine(
         h,
         evalPrev
       );
-      r = evalPrev.r + (evalCurr.r - evalPrev.r) * blendT;
-      g = evalPrev.g + (evalCurr.g - evalPrev.g) * blendT;
-      bl = evalPrev.b + (evalCurr.b - evalPrev.b) * blendT;
-      alpha = evalPrev.alpha + (evalCurr.alpha - evalPrev.alpha) * blendT;
-      thickness = evalPrev.thickness + (evalCurr.thickness - evalPrev.thickness) * blendT;
+      colorsR[i] = evalPrev.r + (evalCurr.r - evalPrev.r) * blendT;
+      colorsG[i] = evalPrev.g + (evalCurr.g - evalPrev.g) * blendT;
+      colorsB[i] = evalPrev.b + (evalCurr.b - evalPrev.b) * blendT;
+      intensities[i] = evalPrev.intensity + (evalCurr.intensity - evalPrev.intensity) * blendT;
+    } else {
+      colorsR[i] = evalCurr.r;
+      colorsG[i] = evalCurr.g;
+      colorsB[i] = evalCurr.b;
+      intensities[i] = evalCurr.intensity;
     }
+  }
 
-    const rInt = Math.round(r);
-    const gInt = Math.round(g);
-    const bInt = Math.round(bl);
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
 
-    // Delicate luminous RGBIC aura & crisp core along thin bezel ring
-    ctx.strokeStyle = `rgba(${rInt}, ${gInt}, ${bInt}, ${(alpha * (0.42 + midHigh * 0.25)).toFixed(3)})`;
-    ctx.lineWidth = thickness * 3.0;
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.stroke();
+  // Three opaque premultiplied concentric diffuser passes (outer -> mid -> satin core)
+  // Drawing opaque rgb() strokes avoids alpha-overlap "beads" or exposed SMD LED dots completely.
+  const passes: readonly { width: number; gain: number; pastelMix: number }[] = [
+    { width: 9.4 + midHigh * 1.4, gain: 0.4, pastelMix: 0 },
+    { width: 5.8 + midHigh * 0.8, gain: 0.74, pastelMix: 0.1 },
+    { width: 2.8 + midHigh * 0.4, gain: 0.96, pastelMix: 0.28 }
+  ];
 
-    ctx.strokeStyle = `rgba(${Math.min(255, rInt + 40)}, ${Math.min(255, gInt + 40)}, ${Math.min(255, bInt + 40)}, ${alpha.toFixed(3)})`;
-    ctx.lineWidth = thickness * 1.5;
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.stroke();
+  for (let p = 0; p < passes.length; p++) {
+    const pass = passes[p];
+    ctx.lineWidth = pass.width;
+
+    for (let i = 0; i < count; i++) {
+      const a = nodes[i];
+      const nextIdx = (i + 1) % count;
+      const b = nodes[nextIdx];
+      if (shortestLoopDist(a.u, b.u) > 0.2) continue;
+
+      const avgInt = (intensities[i] + intensities[nextIdx]) * 0.5;
+      const lum = clamp01(avgInt * pass.gain);
+      const rAvg = (colorsR[i] + colorsR[nextIdx]) * 0.5;
+      const gAvg = (colorsG[i] + colorsG[nextIdx]) * 0.5;
+      const bAvg = (colorsB[i] + colorsB[nextIdx]) * 0.5;
+
+      const rOut = Math.round((rAvg + (255 - rAvg) * pass.pastelMix) * lum);
+      const gOut = Math.round((gAvg + (255 - gAvg) * pass.pastelMix) * lum);
+      const bOut = Math.round((bAvg + (255 - bAvg) * pass.pastelMix) * lum);
+
+      ctx.strokeStyle = `rgb(${rOut}, ${gOut}, ${bOut})`;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
   }
 
   ctx.restore();

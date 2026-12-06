@@ -103,8 +103,8 @@ function createCenteredExtrusion(
   return geom;
 }
 
-// Create an ultra-thin hairline light ring sitting cleanly at the bezel seam (leaving the colored silicone phone body visible)
-function createSlimFrameLightRingGeometry(
+// Silky light diffuser ring matching the exact black display bezel around the screen (leaving colored silicone body visible)
+function createBezelLightRingGeometry(
   outerW: number,
   outerH: number,
   outerR: number,
@@ -117,7 +117,7 @@ function createSlimFrameLightRingGeometry(
 ) {
   const shape = createRoundedRectShape(outerW, outerH, outerR);
   shape.holes.push(createRoundedRectPath(innerW, innerH, innerR));
-  const geom = new THREE.ShapeGeometry(shape, 52);
+  const geom = new THREE.ShapeGeometry(shape, 56);
 
   const pos = geom.attributes.position;
   const uv = geom.attributes.uv;
@@ -237,9 +237,10 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
   const cornerBL = useMemo(() => new THREE.Vector3(), []);
   const tempColor = useMemo(() => new THREE.Color(), []);
 
-  const texW = isPortrait ? 512 : 1024;
-  const texH = isPortrait ? 1024 : 512;
-  const ringInsetPx = 14;
+  const texW = isPortrait ? 256 : 512;
+  const texH = isPortrait ? 512 : 256;
+  const ringInsetPx = 8;
+  const ringCenterInsetPx = 11.1;
 
   const { frameTexCanvas, frameLightTex } = useMemo(() => {
     const canvas = document.createElement('canvas');
@@ -267,7 +268,7 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
   }, [frameLightTex]);
 
   const perimeterNodes = useMemo(
-    () => buildPerimeterNodes(texW, texH, 63, isPortrait, 180, ringInsetPx),
+    () => buildPerimeterNodes(texW, texH, 32, isPortrait, 220, ringCenterInsetPx),
     [texW, texH, isPortrait]
   );
 
@@ -306,18 +307,14 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
       44
     );
 
-    // Razor-thin hairline frame light strip seated cleanly on the bezel seam (leaving rose silicone body clear!)
-    const ringOuterW = isPortrait ? 2.312 : 4.852;
-    const ringOuterH = isPortrait ? 4.852 : 2.312;
-    const ringInnerW = isPortrait ? 2.284 : 4.824;
-    const ringInnerH = isPortrait ? 4.824 : 2.284;
-    const frameLightRing = createSlimFrameLightRingGeometry(
-      ringOuterW,
-      ringOuterH,
-      0.285,
-      ringInnerW,
-      ringInnerH,
-      0.272,
+    // Matches the exact black display bezel around the screen (bezelW/H minus screenW/H)
+    const frameLightRing = createBezelLightRingGeometry(
+      bezelW,
+      bezelH,
+      0.28,
+      screenW,
+      screenH,
+      0.23,
       texW,
       texH,
       ringInsetPx

@@ -433,10 +433,17 @@ export function App() {
       {/* Framed 3D Matte Pink iPhone 18 Pro Max Stage */}
       <PhoneScene
         isPlaying={isPlaying}
+        isOnMenu={showEntryLauncher}
         isReactiveEnabled={isReactiveEnabled}
         isPortrait={isPortrait}
+        activeEpisode={activeEpisode}
         metricsRef={metricsRef}
         gyroRef={gyroRef}
+        onTogglePlay={() => void handleTogglePlay()}
+        onOpenMusicFromIsland={() => {
+          setMediaMode('music');
+          setShowEntryLauncher(false);
+        }}
         onHardwareVolumeUp={handleHardwareVolumeUp}
         onHardwareVolumeDown={handleHardwareVolumeDown}
         onHardwareToggleMute={handleHardwareToggleMute}

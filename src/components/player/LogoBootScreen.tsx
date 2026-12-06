@@ -34,7 +34,7 @@ export const LogoBootScreen: React.FC<LogoBootScreenProps> = ({
     <div
       aria-hidden={!visible}
       className={`absolute inset-0 z-40 flex flex-col items-center justify-between transition-all duration-500 ${
-        isPortrait ? 'px-5 pb-9 pt-14' : 'px-10 py-4'
+        isPortrait ? 'px-5 pb-9 pt-[74px]' : 'px-10 py-4'
       } ${
         visible
           ? 'pointer-events-auto scale-100 opacity-100'

@@ -5,16 +5,21 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { Volume2, VolumeX } from 'lucide-react';
 import { RedIphone18ProMax } from './RedIphone18ProMax';
 import { ReactiveParticles } from './ReactiveParticles';
+import { DynamicIsland } from './DynamicIsland';
 import { detectSoftwareWebGL, isWebGLAvailable } from '../../utils/webgl';
-import type { AudioMetrics } from '../../types/mix';
+import type { AudioMetrics, Episode } from '../../types/mix';
 import type { GyroState } from '../../hooks/useDeviceGyroscope';
 
 interface PhoneSceneProps {
   isPlaying: boolean;
+  isOnMenu: boolean;
   isReactiveEnabled: boolean;
   isPortrait: boolean;
+  activeEpisode: Episode;
   metricsRef: React.MutableRefObject<AudioMetrics>;
   gyroRef: React.MutableRefObject<GyroState>;
+  onTogglePlay: () => void;
+  onOpenMusicFromIsland: () => void;
   onHardwareVolumeUp?: () => void;
   onHardwareVolumeDown?: () => void;
   onHardwareToggleMute?: () => void;
@@ -88,10 +93,14 @@ const SCREEN_BASE_STYLE: React.CSSProperties = {
 
 export const PhoneScene: React.FC<PhoneSceneProps> = ({
   isPlaying,
+  isOnMenu,
   isReactiveEnabled,
   isPortrait,
+  activeEpisode,
   metricsRef,
   gyroRef,
+  onTogglePlay,
+  onOpenMusicFromIsland,
   onHardwareVolumeUp,
   onHardwareVolumeDown,
   onHardwareToggleMute,
@@ -99,9 +108,20 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
   children
 }) => {
   const [contextLost, setContextLost] = useState(false);
+  const [islandDocked, setIslandDocked] = useState(false);
   const screenElRef = useRef<HTMLDivElement>(null);
   const webglSupported = useMemo(() => isWebGLAvailable(), []);
   const isSoftwareGl = useMemo(() => detectSoftwareWebGL(), []);
+
+  useEffect(() => {
+    if (isPlaying) {
+      setIslandDocked(true);
+    } else if (!isOnMenu) {
+      setIslandDocked(false);
+    }
+  }, [isPlaying, isOnMenu]);
+
+  const showLiveDynamicIsland = isOnMenu && islandDocked;
 
   useLayoutEffect(() => {
     const el = screenElRef.current;
@@ -136,6 +156,15 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
               : 'h-[416px] w-full max-w-[900px] rounded-[44px]'
           }`}
         >
+          <DynamicIsland
+            isPortrait={isPortrait}
+            expanded={showLiveDynamicIsland}
+            isPlaying={isPlaying}
+            activeEpisode={activeEpisode}
+            metricsRef={metricsRef}
+            onTogglePlay={onTogglePlay}
+            onOpenMusic={onOpenMusicFromIsland}
+          />
           {children}
         </div>
       </div>
@@ -202,18 +231,16 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
           }`}
         >
 
-          {/* Dynamic Island Pill */}
-          {isPortrait ? (
-            <div className="pointer-events-none absolute left-1/2 top-3 z-50 flex h-6 w-24 -translate-x-1/2 flex-row items-center justify-between rounded-full border border-white/15 bg-[#04040a] px-3 shadow-[0_2px_14px_rgba(0,0,0,0.95)]">
-              <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-br from-[#7dd3fc]/60 via-[#38bdf8]/70 to-[#05050c] ring-1 ring-white/25" />
-              <span className="h-1.5 w-1.5 rounded-full bg-[#f472b6]/50" />
-            </div>
-          ) : (
-            <div className="pointer-events-none absolute left-3 top-1/2 z-50 flex h-24 w-6 -translate-y-1/2 flex-col items-center justify-between rounded-full border border-white/15 bg-[#04040a] py-2.5 shadow-[0_2px_14px_rgba(0,0,0,0.95)]">
-              <span className="h-2.5 w-2.5 rounded-full bg-gradient-to-br from-[#7dd3fc]/60 via-[#38bdf8]/70 to-[#05050c] ring-1 ring-white/25" />
-              <span className="h-1.5 w-1.5 rounded-full bg-[#f472b6]/50" />
-            </div>
-          )}
+          {/* Interactive Dynamic Island (Expands into Live Music Pill on Menu while playing) */}
+          <DynamicIsland
+            isPortrait={isPortrait}
+            expanded={showLiveDynamicIsland}
+            isPlaying={isPlaying}
+            activeEpisode={activeEpisode}
+            metricsRef={metricsRef}
+            onTogglePlay={onTogglePlay}
+            onOpenMusic={onOpenMusicFromIsland}
+          />
 
           {/* Subtle Glass Specular Sheen Across Display */}
           <div
