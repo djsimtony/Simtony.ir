@@ -1,0 +1,116 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-deny global catch-all safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && (
+          request.auth.token.email == 'simtonybeik@gmail.com'
+          || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        );
+    }
+
+    function isValidOptionalHttpUrl(val) {
+      return val is string
+        && val.size() <= 500
+        && (val.size() == 0 || val.matches('^https?://.+'));
+    }
+
+    function isValidTrackRequest(data) {
+      return data.keys().hasAll([
+          'trackName',
+          'senderName',
+          'spotifyLink',
+          'beatportLink',
+          'soundCloudLink',
+          'downloadLink',
+          'status',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'trackName',
+          'senderName',
+          'spotifyLink',
+          'beatportLink',
+          'soundCloudLink',
+          'downloadLink',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.trackName is string
+        && data.trackName.size() >= 2
+        && data.trackName.size() <= 140
+        && data.senderName is string
+        && data.senderName.size() >= 2
+        && data.senderName.size() <= 100
+        && isValidOptionalHttpUrl(data.spotifyLink)
+        && isValidOptionalHttpUrl(data.beatportLink)
+        && isValidOptionalHttpUrl(data.soundCloudLink)
+        && isValidOptionalHttpUrl(data.downloadLink)
+        && (
+          data.spotifyLink.size() > 0
+          || data.beatportLink.size() > 0
+          || data.soundCloudLink.size() > 0
+          || data.downloadLink.size() > 0
+        )
+        && data.status in ['new', 'reviewed', 'in_crate']
+        && data.createdAt is timestamp
+        && (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    match /track_requests/{requestId} {
+      allow get: if isAdmin() && isValidId(requestId);
+      allow list: if isAdmin();
+
+      allow create: if isValidId(requestId)
+        && isValidTrackRequest(incoming())
+        && incoming().status == 'new'
+        && incoming().createdAt == request.time
+        && !('updatedAt' in incoming());
+
+      allow update: if isAdmin()
+        && isValidId(requestId)
+        && isValidTrackRequest(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().trackName == existing().trackName
+        && incoming().senderName == existing().senderName
+        && incoming().spotifyLink == existing().spotifyLink
+        && incoming().beatportLink == existing().beatportLink
+        && incoming().soundCloudLink == existing().soundCloudLink
+        && incoming().downloadLink == existing().downloadLink
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && incoming().updatedAt == request.time;
+
+      allow delete: if isAdmin() && isValidId(requestId);
+    }
+
+    match /admins/{uid} {
+      allow get: if isAdmin() && isValidId(uid);
+      allow list: if false;
+      allow write: if false;
+    }
+  }
+}

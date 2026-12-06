@@ -1,0 +1,98 @@
+{
+  "entities": {
+    "TrackRequest": {
+      "title": "TrackRequest",
+      "description": "Visitor-submitted Track ID recommendation for DJ SIMTONY SUNLIGHT sets.",
+      "type": "object",
+      "properties": {
+        "trackName": {
+          "type": "string",
+          "description": "Artist and track title.",
+          "minLength": 2,
+          "maxLength": 140
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Submitter name and last name.",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "spotifyLink": {
+          "type": "string",
+          "description": "Optional Spotify track URL.",
+          "maxLength": 500,
+          "pattern": "^(|https?://.+)$"
+        },
+        "beatportLink": {
+          "type": "string",
+          "description": "Optional Beatport track URL.",
+          "maxLength": 500,
+          "pattern": "^(|https?://.+)$"
+        },
+        "soundCloudLink": {
+          "type": "string",
+          "description": "Optional SoundCloud track URL.",
+          "maxLength": 500,
+          "pattern": "^(|https?://.+)$"
+        },
+        "downloadLink": {
+          "type": "string",
+          "description": "Optional direct download URL.",
+          "maxLength": 500,
+          "pattern": "^(|https?://.+)$"
+        },
+        "status": {
+          "type": "string",
+          "description": "Studio curation workflow state.",
+          "enum": ["new", "reviewed", "in_crate"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when submitted."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when status was last updated by studio admin."
+        }
+      },
+      "required": [
+        "trackName",
+        "senderName",
+        "spotifyLink",
+        "beatportLink",
+        "soundCloudLink",
+        "downloadLink",
+        "status",
+        "createdAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Studio admin authorization marker keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        }
+      },
+      "required": ["role"]
+    }
+  },
+  "firestore": {
+    "/track_requests/{requestId}": {
+      "schema": {
+        "$ref": "#/entities/TrackRequest"
+      },
+      "description": "Submitted Track IDs collection (public validated create; studio admin only read/update/delete)."
+    },
+    "/admins/{uid}": {
+      "schema": {
+        "$ref": "#/entities/AdminUser"
+      },
+      "description": "Optional admin UIDs lookup collection."
+    }
+  }
+}

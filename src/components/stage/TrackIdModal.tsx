@@ -10,6 +10,11 @@ import {
   UserRound,
   X
 } from 'lucide-react';
+import {
+  extractFriendlyFirestoreError,
+  submitTrackRequest,
+  TRACK_LIMITS
+} from '../../services/trackRequests';
 
 interface TrackIdModalProps {
   open: boolean;
@@ -44,11 +49,11 @@ export const TrackIdModal: React.FC<TrackIdModalProps> = ({ open, onClose }) => 
 
     const trimmedTrack = trackName.trim();
     const trimmedSender = senderName.trim();
-    if (trimmedTrack.length < 2) {
+    if (trimmedTrack.length < TRACK_LIMITS.trackNameMin) {
       setError('Please enter the Track Name.');
       return;
     }
-    if (trimmedSender.length < 2) {
+    if (trimmedSender.length < TRACK_LIMITS.senderNameMin) {
       setError('Please enter your Name and Last Name.');
       return;
     }
@@ -66,33 +71,14 @@ export const TrackIdModal: React.FC<TrackIdModalProps> = ({ open, onClose }) => 
 
     setSubmitting(true);
     try {
-      const res = await fetch('/api/track-requests', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          trackName: trimmedTrack,
-          senderName: trimmedSender,
-          spotifyLink: spotifyLink.trim(),
-          beatportLink: beatportLink.trim(),
-          soundCloudLink: soundCloudLink.trim(),
-          downloadLink: downloadLink.trim()
-        })
+      await submitTrackRequest({
+        trackName: trimmedTrack,
+        senderName: trimmedSender,
+        spotifyLink: spotifyLink.trim(),
+        beatportLink: beatportLink.trim(),
+        soundCloudLink: soundCloudLink.trim(),
+        downloadLink: downloadLink.trim()
       });
-      const rawText = await res.text().catch(() => '');
-      let data: { error?: string } | null = null;
-      try {
-        data = rawText ? (JSON.parse(rawText) as { error?: string }) : null;
-      } catch {
-        data = null;
-      }
-
-      if (!res.ok) {
-        setError(
-          data?.error ??
-            `Could not submit your Track ID (HTTP ${res.status}). Please refresh the page and try again.`
-        );
-        return;
-      }
 
       setSubmittedSuccess(true);
       setTrackName('');
@@ -101,8 +87,13 @@ export const TrackIdModal: React.FC<TrackIdModalProps> = ({ open, onClose }) => 
       setBeatportLink('');
       setSoundCloudLink('');
       setDownloadLink('');
-    } catch {
-      setError('Network error while sending Track ID. Please try again.');
+    } catch (err) {
+      setError(
+        extractFriendlyFirestoreError(
+          err,
+          'Could not submit your Track ID. Please try again.'
+        )
+      );
     } finally {
       setSubmitting(false);
     }

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
   CheckCircle2,
   Cloud,
@@ -17,11 +18,54 @@ import {
   UserRound,
   X
 } from 'lucide-react';
+import { auth, googleProvider } from '../../firebase';
+import {
+  deleteTrackRequestForAdmin,
+  extractFriendlyFirestoreError,
+  listTrackRequestsForAdmin,
+  updateTrackRequestStatusForAdmin
+} from '../../services/trackRequests';
 import type { TrackRequestItem, TrackRequestStatus } from '../../types/mix';
 
 interface AdminPanelModalProps {
   open: boolean;
   onClose: () => void;
+}
+
+const STUDIO_ADMIN_EMAIL = 'simtonybeik@gmail.com';
+
+// Salted SHA-256 digests used only as offline/static UI-gate fallback when /api/admin/login is absent;
+// actual database authorization is strictly enforced by Firebase Google Auth + Firestore Security Rules.
+const CLIENT_GATE_DIGESTS = {
+  user: 'e2ed5c4d3b4b111fe41d0e0f0d965d1117902766b74921c93cac539ac08b0040',
+  pass1: '75a5e10d125331e3adf0dfec9325a35a0285105e5cfee7722280898b65cd22fb',
+  pass2: '1d157e56d2b29d19b2a6ccde8a12f723c43b411eb994259325ee6d60584d4ad5'
+} as const;
+
+async function sha256Hex(value: string): Promise<string> {
+  if (typeof crypto === 'undefined' || !crypto.subtle) return '';
+  const bytes = new TextEncoder().encode(value);
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+async function verifyStaticFallbackGate(
+  username: string,
+  password1: string,
+  password2: string
+): Promise<boolean> {
+  const [uHex, p1Hex, p2Hex] = await Promise.all([
+    sha256Hex(`simtony-u-v1:${username.toUpperCase()}`),
+    sha256Hex(`simtony-p1-v1:${password1}`),
+    sha256Hex(`simtony-p2-v1:${password2}`)
+  ]);
+  return (
+    uHex === CLIENT_GATE_DIGESTS.user &&
+    p1Hex === CLIENT_GATE_DIGESTS.pass1 &&
+    p2Hex === CLIENT_GATE_DIGESTS.pass2
+  );
 }
 
 function isSafeHttpUrl(raw: string): boolean {
@@ -53,8 +97,11 @@ function normalizeDigits(value: string): string {
 }
 
 export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ open, onClose }) => {
-  // Keep admin Bearer token strictly in React memory (never localStorage/sessionStorage)
-  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [gateUnlocked, setGateUnlocked] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<User | null>(() => auth.currentUser);
+  const [authReady, setAuthReady] = useState(false);
+  const [signingInGoogle, setSigningInGoogle] = useState(false);
+
   const [username, setUsername] = useState('');
   const [password1, setPassword1] = useState('');
   const [password2, setPassword2] = useState('');
@@ -69,33 +116,35 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ open, onClose 
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | TrackRequestStatus>('all');
 
-  const fetchTracks = useCallback(async (token: string) => {
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (user) => {
+      setFirebaseUser(user);
+      setAuthReady(true);
+    });
+    return unsubscribe;
+  }, []);
+
+  const isGoogleAuthorized = Boolean(
+    firebaseUser &&
+      firebaseUser.emailVerified &&
+      firebaseUser.email?.toLowerCase() === STUDIO_ADMIN_EMAIL
+  );
+
+  const fetchTracks = useCallback(async () => {
+    if (!gateUnlocked || !authReady || !isGoogleAuthorized) return;
     setLoadingList(true);
     setListError(null);
     try {
-      const res = await fetch('/api/admin/track-requests', {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          Accept: 'application/json'
-        }
-      });
-      if (res.status === 401) {
-        setAuthToken(null);
-        setLoginError('Session expired. Please sign in again.');
-        return;
-      }
-      if (!res.ok) {
-        setListError('Could not load submitted Track IDs.');
-        return;
-      }
-      const data = (await res.json()) as { items?: TrackRequestItem[] };
-      setItems(Array.isArray(data.items) ? data.items : []);
-    } catch {
-      setListError('Connection error while fetching Track IDs.');
+      const list = await listTrackRequestsForAdmin();
+      setItems(list);
+    } catch (err) {
+      setListError(
+        extractFriendlyFirestoreError(err, 'Could not load submitted Track IDs.')
+      );
     } finally {
       setLoadingList(false);
     }
-  }, []);
+  }, [authReady, gateUnlocked, isGoogleAuthorized]);
 
   useEffect(() => {
     if (!open) return;
@@ -107,10 +156,10 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ open, onClose 
   }, [open, onClose]);
 
   useEffect(() => {
-    if (open && authToken) {
-      void fetchTracks(authToken);
+    if (open && gateUnlocked && authReady && isGoogleAuthorized) {
+      void fetchTracks();
     }
-  }, [open, authToken, fetchTracks]);
+  }, [open, gateUnlocked, authReady, isGoogleAuthorized, fetchTracks]);
 
   const filteredItems = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -131,77 +180,106 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ open, onClose 
     setLoginError(null);
     setIsLoggingIn(true);
 
-    try {
-      const res = await fetch('/api/admin/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          username: username.trim(),
-          password1: normalizeDigits(password1.trim()),
-          password2: password2.trim()
-        })
-      });
-      const data = (await res.json().catch(() => null)) as {
-        token?: string;
-        error?: string;
-      } | null;
+    const cleanUser = username.trim();
+    const cleanPass1 = normalizeDigits(password1.trim());
+    const cleanPass2 = password2.trim();
 
-      if (!res.ok || !data?.token) {
-        setLoginError(data?.error ?? 'Authentication failed.');
+    try {
+      let verified = false;
+
+      try {
+        const res = await fetch('/api/admin/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: cleanUser,
+            password1: cleanPass1,
+            password2: cleanPass2
+          })
+        });
+
+        const rawText = await res.text().catch(() => '');
+        let data: { token?: string; error?: string } | null = null;
+        try {
+          data = rawText ? (JSON.parse(rawText) as { token?: string; error?: string }) : null;
+        } catch {
+          data = null;
+        }
+
+        if (res.ok && data?.token) {
+          verified = true;
+        } else if (res.status === 404 || !data) {
+          // Static hosting (Shared App URL) without Node API: verify salted digests
+          verified = await verifyStaticFallbackGate(cleanUser, cleanPass1, cleanPass2);
+          if (!verified) {
+            setLoginError('Invalid username or passwords.');
+            return;
+          }
+        } else {
+          setLoginError(data?.error ?? 'Invalid username or passwords.');
+          return;
+        }
+      } catch {
+        verified = await verifyStaticFallbackGate(cleanUser, cleanPass1, cleanPass2);
+        if (!verified) {
+          setLoginError('Invalid username or passwords.');
+          return;
+        }
+      }
+
+      if (!verified) {
+        setLoginError('Authentication failed.');
         return;
       }
 
-      setAuthToken(data.token);
+      setGateUnlocked(true);
       setPassword1('');
       setPassword2('');
-    } catch {
-      setLoginError('Network error during sign in.');
     } finally {
       setIsLoggingIn(false);
     }
   };
 
-  const handleStatusChange = async (id: string, status: TrackRequestStatus) => {
-    if (!authToken) return;
+  const handleGoogleAuthorize = async () => {
+    setListError(null);
+    setSigningInGoogle(true);
     try {
-      const res = await fetch(`/api/admin/track-requests/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${authToken}`
-        },
-        body: JSON.stringify({ status })
-      });
-      if (res.status === 401) {
-        setAuthToken(null);
-        return;
+      if (firebaseUser && !isGoogleAuthorized) {
+        await signOut(auth);
       }
-      if (res.ok) {
-        setItems((prev) =>
-          prev.map((item) => (item.id === id ? { ...item, status } : item))
-        );
-      }
-    } catch {
-      setListError('Could not update track status.');
+      await signInWithPopup(auth, googleProvider);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Google authorization was cancelled.';
+      setListError(msg);
+    } finally {
+      setSigningInGoogle(false);
+    }
+  };
+
+  const handleStatusChange = async (id: string, status: TrackRequestStatus) => {
+    if (!isGoogleAuthorized) return;
+    try {
+      await updateTrackRequestStatusForAdmin(id, status);
+      setItems((prev) =>
+        prev.map((item) => (item.id === id ? { ...item, status } : item))
+      );
+    } catch (err) {
+      setListError(
+        extractFriendlyFirestoreError(err, 'Could not update track status.')
+      );
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (!authToken) return;
+    if (!isGoogleAuthorized) return;
     try {
-      const res = await fetch(`/api/admin/track-requests/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${authToken}` }
-      });
-      if (res.status === 401) {
-        setAuthToken(null);
-        return;
-      }
-      if (res.ok) {
-        setItems((prev) => prev.filter((item) => item.id !== id));
-      }
-    } catch {
-      setListError('Could not delete track request.');
+      await deleteTrackRequestForAdmin(id);
+      setItems((prev) => prev.filter((item) => item.id !== id));
+    } catch (err) {
+      setListError(
+        extractFriendlyFirestoreError(err, 'Could not delete track request.')
+      );
     }
   };
 
@@ -217,7 +295,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ open, onClose 
     >
       <div
         className={`liquid-glass relative flex flex-col overflow-hidden rounded-3xl p-6 text-white shadow-[0_24px_90px_rgba(236,72,153,0.45)] ${
-          authToken ? 'max-h-[88dvh] w-full max-w-4xl' : 'w-full max-w-md'
+          gateUnlocked ? 'max-h-[88dvh] w-full max-w-4xl' : 'w-full max-w-md'
         }`}
         style={{
           background:
@@ -232,40 +310,45 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ open, onClose 
             </div>
             <div>
               <h2 className="bg-gradient-to-r from-white via-[#fbcfe8] to-[#7dd3fc] bg-clip-text font-[family-name:var(--font-display)] text-lg font-extrabold tracking-wide text-transparent">
-                {authToken ? 'TRACK ID STUDIO INBOX' : 'STUDIO ADMIN ACCESS'}
+                {gateUnlocked ? 'TRACK ID STUDIO INBOX' : 'STUDIO ADMIN ACCESS'}
               </h2>
               <p className="text-[11px] font-medium text-[#7dd3fc]">
-                {authToken
-                  ? `${items.length} submitted Track IDs`
+                {gateUnlocked
+                  ? isGoogleAuthorized
+                    ? `${items.length} submitted Track IDs`
+                    : 'Cloud Firestore Verification'
                   : 'Desktop Console · 3-Factor Authentication'}
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            {authToken && (
+            {gateUnlocked && (
               <>
-                <button
-                  type="button"
-                  onClick={() => void fetchTracks(authToken)}
-                  disabled={loadingList}
-                  title="Refresh Track IDs"
-                  className="liquid-glass-subtle flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-white transition hover:border-[#7dd3fc]/60 disabled:opacity-50"
-                >
-                  <RefreshCw
-                    className={`h-3.5 w-3.5 text-[#7dd3fc] ${
-                      loadingList ? 'animate-spin' : ''
-                    }`}
-                  />
-                  <span>Refresh</span>
-                </button>
+                {isGoogleAuthorized && (
+                  <button
+                    type="button"
+                    onClick={() => void fetchTracks()}
+                    disabled={loadingList}
+                    title="Refresh Track IDs"
+                    className="liquid-glass-subtle flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-white transition hover:border-[#7dd3fc]/60 disabled:opacity-50"
+                  >
+                    <RefreshCw
+                      className={`h-3.5 w-3.5 text-[#7dd3fc] ${
+                        loadingList ? 'animate-spin' : ''
+                      }`}
+                    />
+                    <span>Refresh</span>
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
-                    setAuthToken(null);
+                    setGateUnlocked(false);
                     setItems([]);
+                    setListError(null);
                   }}
-                  title="Sign Out"
+                  title="Lock Studio Inbox"
                   className="liquid-glass-subtle flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-xs font-bold text-rose-200 transition hover:border-rose-400/60"
                 >
                   <LogOut className="h-3.5 w-3.5 text-rose-400" />
@@ -285,7 +368,7 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ open, onClose 
           </div>
         </div>
 
-        {!authToken ? (
+        {!gateUnlocked ? (
           /* 3-Factor Login Form */
           <form onSubmit={handleLogin} className="flex flex-col gap-3.5">
             {loginError && (
@@ -374,6 +457,41 @@ export const AdminPanelModal: React.FC<AdminPanelModalProps> = ({ open, onClose 
               <span>{isLoggingIn ? 'Verifying...' : 'Unlock Studio Inbox'}</span>
             </button>
           </form>
+        ) : !isGoogleAuthorized ? (
+          /* Cloud Firestore Admin Google Authorization Step */
+          <div className="flex flex-col items-center justify-center py-8 text-center">
+            <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#ec4899] to-[#38bdf8] shadow-[0_0_28px_rgba(56,189,248,0.45)]">
+              <ShieldCheck className="h-7 w-7 text-white" />
+            </div>
+            <h3 className="font-[family-name:var(--font-display)] text-lg font-extrabold text-white">
+              Authorize Studio Google Account
+            </h3>
+            <p className="mt-1.5 max-w-md text-xs leading-relaxed text-white/75">
+              {firebaseUser && !isGoogleAuthorized
+                ? `Signed in as ${firebaseUser.email ?? 'another account'}. Please switch to ${STUDIO_ADMIN_EMAIL} to read and manage submitted Track IDs.`
+                : `Sign in once with ${STUDIO_ADMIN_EMAIL} so Cloud Firestore grants secure admin access to the Track ID inbox.`}
+            </p>
+            {listError && (
+              <div className="mt-3 max-w-md rounded-xl border border-rose-400/50 bg-rose-500/20 px-3 py-2 text-xs font-semibold text-rose-100">
+                {listError}
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleGoogleAuthorize()}
+              disabled={signingInGoogle}
+              className="liquid-glass-button mt-4 flex cursor-pointer items-center gap-2 rounded-2xl px-5 py-2.5 text-xs font-bold text-white disabled:cursor-wait disabled:opacity-60"
+            >
+              <ShieldCheck className="h-4 w-4 text-[#7dd3fc]" />
+              <span>
+                {signingInGoogle
+                  ? 'Connecting...'
+                  : firebaseUser && !isGoogleAuthorized
+                    ? 'Switch Google Account'
+                    : 'Sign in with Google'}
+              </span>
+            </button>
+          </div>
         ) : (
           /* Authenticated Track IDs Dashboard */
           <div className="flex min-h-0 flex-1 flex-col gap-3">
