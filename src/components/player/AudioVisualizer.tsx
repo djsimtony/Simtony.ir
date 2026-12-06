@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { AudioMetrics } from '../../types/mix';
 
 interface AudioVisualizerProps {
@@ -23,6 +23,9 @@ const SPECTRUM_PALETTE: readonly [number, number, number][] = [
   [125, 211, 252]  // Ice Blue (#7dd3fc)
 ];
 
+// Single-color luminous neon pink (zero green)
+const MONO_COLOR: readonly [number, number, number] = [236, 72, 153];
+
 function sampleSpectrumRgb(pos01: number): [number, number, number] {
   const n = SPECTRUM_PALETTE.length - 1;
   const scaled = Math.max(0, Math.min(1, pos01)) * n;
@@ -44,6 +47,7 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
   isLiveAudio,
   isReactiveEnabled
 }) => {
+  const [isSingleColor, setIsSingleColor] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const glowRef = useRef<HTMLDivElement>(null);
   const peaksRef = useRef<Float32Array>(new Float32Array(DISPLAY_BAR_COUNT));
@@ -117,11 +121,17 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
           peaksRef.current[i] = Math.max(val, peaksRef.current[i] - 0.0075);
         }
 
-        const normX = i / (DISPLAY_BAR_COUNT - 1);
-        const palettePos = (normX + colorShift) % 1;
-        // Reflect smoothly around 0..1 so wrap-around never jumps
-        const mirroredPos = palettePos <= 0.5 ? palettePos * 2 : (1 - palettePos) * 2;
-        const [r, g, b] = sampleSpectrumRgb(mirroredPos);
+        let r: number;
+        let g: number;
+        let b: number;
+        if (isSingleColor) {
+          [r, g, b] = MONO_COLOR;
+        } else {
+          const normX = i / (DISPLAY_BAR_COUNT - 1);
+          const palettePos = (normX + colorShift) % 1;
+          const mirroredPos = palettePos <= 0.5 ? palettePos * 2 : (1 - palettePos) * 2;
+          [r, g, b] = sampleSpectrumRgb(mirroredPos);
+        }
 
         const x = i * (barWidth + barGap);
         const barH = Math.max(3 * dpr, val * maxBarH);
@@ -204,30 +214,42 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
       cancelAnimationFrame(rafId);
       ro.disconnect();
     };
-  }, [isPlaying, isReactiveEnabled, metricsRef]);
+  }, [isPlaying, isReactiveEnabled, isSingleColor, metricsRef]);
 
   return (
-    <div className="liquid-glass-subtle relative flex min-h-0 flex-1 flex-col justify-between overflow-hidden rounded-2xl px-3.5 py-3">
-      {/* Multi-Color Non-Green Specular Ambient Glow */}
+    <button
+      type="button"
+      onClick={() => setIsSingleColor((prev) => !prev)}
+      aria-label="Sound View — Tap to switch single-color and multi-color spectrum"
+      title="Tap to toggle Single-Color / Multi-Color Sound View"
+      className="liquid-glass-subtle relative flex min-h-0 w-full flex-1 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl px-3.5 py-3 text-left transition touch-manipulation hover:border-[#7dd3fc]/50 focus-visible:outline-2 focus-visible:outline-[#7dd3fc]"
+    >
+      {/* Multi-Color or Single-Color Non-Green Specular Ambient Glow */}
       <div
         ref={glowRef}
         className="pointer-events-none absolute inset-0 transition-opacity duration-200"
         style={{
-          background:
-            'radial-gradient(ellipse at 22% 100%, rgba(255,46,147,0.48), transparent 56%), radial-gradient(ellipse at 52% 100%, rgba(251,191,36,0.38), transparent 56%), radial-gradient(ellipse at 82% 100%, rgba(56,189,248,0.5), transparent 60%)'
+          background: isSingleColor
+            ? 'radial-gradient(ellipse at 50% 100%, rgba(236,72,153,0.52), rgba(244,114,182,0.18) 52%, transparent 72%)'
+            : 'radial-gradient(ellipse at 22% 100%, rgba(255,46,147,0.48), transparent 56%), radial-gradient(ellipse at 52% 100%, rgba(251,191,36,0.38), transparent 56%), radial-gradient(ellipse at 82% 100%, rgba(56,189,248,0.5), transparent 60%)'
         }}
       />
 
-      <div className="relative z-10 mb-2 flex items-center justify-between text-[10px] font-semibold tracking-[0.12em] text-white">
-        <span>Audio Spectrum</span>
-        <span className={isReactiveEnabled ? 'text-[#7dd3fc]' : 'text-[#f472b6]'}>
-          {!isReactiveEnabled
-            ? 'React Off'
-            : isPlaying
-              ? isLiveAudio
-                ? 'Web Audio Live'
-                : 'Reactive Pulse'
-              : 'Standby'}
+      <div className="relative z-10 mb-2 flex w-full items-center justify-between text-[10px] font-semibold tracking-[0.12em] text-white">
+        <span>Sound View</span>
+        <span className="flex items-center gap-2">
+          <span className="text-[9px] font-medium text-[#fbcfe8]">
+            {isSingleColor ? 'Single Glow' : 'Multi Color'}
+          </span>
+          <span className={isReactiveEnabled ? 'text-[#7dd3fc]' : 'text-[#f472b6]'}>
+            {!isReactiveEnabled
+              ? 'React Off'
+              : isPlaying
+                ? isLiveAudio
+                  ? 'Live Audio'
+                  : 'Active'
+                : 'Standby'}
+          </span>
         </span>
       </div>
 
@@ -235,6 +257,6 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
         ref={canvasRef}
         className="relative z-10 min-h-[76px] w-full flex-1"
       />
-    </div>
+    </button>
   );
 };

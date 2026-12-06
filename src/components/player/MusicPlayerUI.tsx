@@ -40,6 +40,7 @@ interface MusicPlayerUIProps {
   onToggleMute: () => void;
   onSelectEpisode: (ep: Episode) => void;
   onModeChange: (mode: MediaMode) => void;
+  onOpenMenu: () => void;
   onToggleReactive: () => void;
   onOpenArtwork: () => void;
   onOpenDetails: (ep: Episode) => void;
@@ -74,6 +75,7 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
   onToggleMute,
   onSelectEpisode,
   onModeChange,
+  onOpenMenu,
   onToggleReactive,
   onOpenArtwork,
   onOpenDetails
@@ -295,22 +297,53 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
           'radial-gradient(circle at 16% 18%, rgba(236,72,153,0.28) 0%, rgba(56,16,44,0.6) 44%, rgba(12,6,20,0.98) 100%)'
       }}
     >
+      {/* Faded Night Portrait Atmospheric Backdrop in Music Screen */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 overflow-hidden"
+      >
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(ellipse at 56% 58%, rgba(236,72,153,0.24) 0%, rgba(56,189,248,0.16) 40%, transparent 74%)'
+          }}
+        />
+        <img
+          src={MIX_META.musicPortraitSrc}
+          alt=""
+          referrerPolicy="no-referrer"
+          className={`absolute select-none object-contain opacity-25 mix-blend-lighten ${
+            isPortrait
+              ? 'bottom-0 left-1/2 h-[76%] w-[96%] -translate-x-1/2'
+              : 'bottom-0 right-4 h-[98%] w-[46%]'
+          }`}
+          style={{
+            maskImage:
+              'radial-gradient(ellipse at 52% 48%, rgba(0,0,0,0.92) 26%, rgba(0,0,0,0.45) 60%, transparent 88%)',
+            WebkitMaskImage:
+              'radial-gradient(ellipse at 52% 48%, rgba(0,0,0,0.92) 26%, rgba(0,0,0,0.45) 60%, transparent 88%)'
+          }}
+        />
+      </div>
+
       {/* Top Status & Mode Selector Bar */}
       <PlayerTopBar
         mode={mode}
         isPortrait={isPortrait}
         isReactiveEnabled={isReactiveEnabled}
         onModeChange={onModeChange}
+        onOpenMenu={onOpenMenu}
         onToggleReactive={onToggleReactive}
         videoCount={videoCount}
       />
 
       {isPortrait ? (
-        /* Mobile Vertical Stacked Layout */
-        <div className="flex min-h-0 flex-1 flex-col gap-3">
+        /* Mobile Vertical Stacked Layout (Playlist slides out & Sound View grows when playing) */
+        <div className="relative z-10 flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
           {coverHeroCard}
           {controlsCard}
-          <div className="flex min-h-[155px] flex-1 flex-col">
+          <div className="flex min-h-[165px] flex-1 flex-col transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)]">
             <AudioVisualizer
               metricsRef={metricsRef}
               isPlaying={isPlaying}
@@ -318,22 +351,42 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
               isReactiveEnabled={isReactiveEnabled}
             />
           </div>
-          <EpisodeList
-            episodes={episodes}
-            activeEpisodeId={activeEpisode.id}
-            isPlaying={isPlaying}
-            isReactiveEnabled={isReactiveEnabled}
-            isPortrait={isPortrait}
-            metricsRef={metricsRef}
-            onSelectEpisode={onSelectEpisode}
-            onOpenTracklist={(ep) => setTracklistEpisode(ep)}
-          />
+          <div
+            aria-hidden={isPlaying}
+            className={`transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              isPlaying
+                ? 'pointer-events-none -mb-3 max-h-0 translate-y-10 opacity-0'
+                : 'max-h-[210px] translate-y-0 opacity-100'
+            }`}
+          >
+            <EpisodeList
+              episodes={episodes}
+              activeEpisodeId={activeEpisode.id}
+              isPlaying={isPlaying}
+              isReactiveEnabled={isReactiveEnabled}
+              isPortrait={isPortrait}
+              metricsRef={metricsRef}
+              onSelectEpisode={onSelectEpisode}
+              onOpenTracklist={(ep) => setTracklistEpisode(ep)}
+            />
+          </div>
         </div>
       ) : (
-        /* Desktop Horizontal Split Layout */
-        <div className="grid min-h-0 flex-1 grid-cols-12 gap-4">
-          <div className="col-span-5 flex min-h-0 flex-col justify-between gap-2.5">
+        /* Desktop Horizontal Split Layout (Playlist slides out to right & Sound View expands full-width when playing) */
+        <div className="relative z-10 grid min-h-0 flex-1 grid-cols-12 grid-rows-[auto_minmax(0,1fr)] gap-3 overflow-hidden">
+          <div className="col-span-5 row-start-1 flex min-h-0 flex-col">
             {coverHeroCard}
+          </div>
+
+          <div className="col-span-7 row-start-1 flex min-h-0 flex-col">
+            {controlsCard}
+          </div>
+
+          <div
+            className={`row-start-2 col-start-1 flex min-h-0 flex-col transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              isPlaying ? 'col-span-12' : 'col-span-5'
+            }`}
+          >
             <AudioVisualizer
               metricsRef={metricsRef}
               isPlaying={isPlaying}
@@ -342,8 +395,14 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
             />
           </div>
 
-          <div className="col-span-7 flex min-h-0 flex-col gap-2.5">
-            {controlsCard}
+          <div
+            aria-hidden={isPlaying}
+            className={`row-start-2 col-start-6 col-span-7 flex min-h-0 flex-col transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+              isPlaying
+                ? 'pointer-events-none translate-x-[115%] opacity-0'
+                : 'translate-x-0 opacity-100'
+            }`}
+          >
             <EpisodeList
               episodes={episodes}
               activeEpisodeId={activeEpisode.id}

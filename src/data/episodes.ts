@@ -5,8 +5,13 @@ export const MIX_META = {
   artist: 'DJSIMTONY',
   edition: 'EP 01',
   coverSrc:
-    'https://solahangs.ir/wp-content/uploads/2026/09/DJ-Simtony-Sunlight-1-podcast.jpg.webp',
-  logoSrc: '/logo.png'
+    'https://simtonydl.ir/Download/Sunlight/DJ%20SIMTONY%20-%20SUNLIGHT%20EP%2001%20Cover.webp',
+  logoSrc:
+    'https://simtonydl.ir/Download/Sunlight/Simtony%20LOGO%20Colored%20Small.png',
+  bootPortraitSrc:
+    'https://simtonydl.ir/Download/Sunlight/Samaneh%20PNG%20Black.png',
+  musicPortraitSrc:
+    'https://simtonydl.ir/Download/Sunlight/Samaneh%20PNG%20Night.png'
 } as const;
 
 export const SUNLIGHT_EP01_TRACKLIST: string[] = [
@@ -39,8 +44,8 @@ export const EPISODES: Episode[] = [
     releaseDate: '2026-09-01',
     released: true,
     audioSrc:
-      'https://solahangs.musitraf.com/Podcast/1405/06/DJ%20Simtony/320/DJ%20Simtony%20-%20%20Sunlight%201%20Podcast%20%28320%29.mp3',
-    downloadFilename: 'DJ Simtony - SUNLIGHT EP 01 (320).mp3',
+      'https://simtonydl.ir/Download/Sunlight/DJ%20Simtony%20-%20Sunlight%20EP%2001.mp3',
+    downloadFilename: 'DJ Simtony - Sunlight EP 01.mp3',
     tag: 'Released',
     seoTitle: 'SUNLIGHT EP 01 — DJ SIMTONY | Deep House & Deep Tech Setmix',
     seoDescription:

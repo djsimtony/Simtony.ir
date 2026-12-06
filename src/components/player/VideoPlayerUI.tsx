@@ -13,6 +13,7 @@ interface VideoPlayerUIProps {
   isPortrait?: boolean;
   isReactiveEnabled: boolean;
   onModeChange: (mode: MediaMode) => void;
+  onOpenMenu: () => void;
   onSelectVideo: (video: YouTubeVideoItem) => void;
   onRefreshVideos: () => void;
   onToggleReactive: () => void;
@@ -40,6 +41,7 @@ export const VideoPlayerUI: React.FC<VideoPlayerUIProps> = ({
   isPortrait = false,
   isReactiveEnabled,
   onModeChange,
+  onOpenMenu,
   onSelectVideo,
   onRefreshVideos,
   onToggleReactive
@@ -239,6 +241,7 @@ export const VideoPlayerUI: React.FC<VideoPlayerUIProps> = ({
         isPortrait={isPortrait}
         isReactiveEnabled={isReactiveEnabled}
         onModeChange={onModeChange}
+        onOpenMenu={onOpenMenu}
         onToggleReactive={onToggleReactive}
         onRefreshVideos={onRefreshVideos}
         isSyncingVideos={isSyncing}

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { useFrame } from '@react-three/fiber';
-import { useDeviceGyroscope } from '../../hooks/useDeviceGyroscope';
+import { useFrame, type ThreeEvent } from '@react-three/fiber';
+import type { GyroState } from '../../hooks/useDeviceGyroscope';
 import type { AudioMetrics } from '../../types/mix';
 
 interface RedIphone18ProMaxProps {
@@ -9,7 +9,12 @@ interface RedIphone18ProMaxProps {
   isReactiveEnabled: boolean;
   isPortrait: boolean;
   metricsRef: React.MutableRefObject<AudioMetrics>;
+  gyroRef: React.MutableRefObject<GyroState>;
   screenElRef: React.RefObject<HTMLDivElement | null>;
+  frameChaseRef: React.RefObject<HTMLDivElement | null>;
+  onHardwareVolumeUp?: () => void;
+  onHardwareVolumeDown?: () => void;
+  onHardwareToggleMute?: () => void;
 }
 
 const SCREEN_Z = 0.121;
@@ -149,7 +154,12 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
   isReactiveEnabled,
   isPortrait,
   metricsRef,
-  screenElRef
+  gyroRef,
+  screenElRef,
+  frameChaseRef,
+  onHardwareVolumeUp,
+  onHardwareVolumeDown,
+  onHardwareToggleMute
 }) => {
   const phoneGroupRef = useRef<THREE.Group>(null);
   const rimLightLeftRef = useRef<THREE.PointLight>(null);
@@ -157,22 +167,35 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
   const rimLightTopRef = useRef<THREE.PointLight>(null);
   const rimLightBottomRef = useRef<THREE.PointLight>(null);
   const frontBezelMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const actionBtnRef = useRef<THREE.Mesh>(null);
+  const volUpBtnRef = useRef<THREE.Mesh>(null);
+  const volDownBtnRef = useRef<THREE.Mesh>(null);
+  const actionPressRef = useRef(0);
+  const volUpPressRef = useRef(0);
+  const volDownPressRef = useRef(0);
+  const chaseAngleRef = useRef(0);
   const mountTimeRef = useRef<number | null>(null);
   const projectedOnceRef = useRef(false);
-  const { gyroRef } = useDeviceGyroscope(isPortrait && isReactiveEnabled);
 
   const cornerTL = useMemo(() => new THREE.Vector3(), []);
   const cornerTR = useMemo(() => new THREE.Vector3(), []);
   const cornerBR = useMemo(() => new THREE.Vector3(), []);
   const cornerBL = useMemo(() => new THREE.Vector3(), []);
   const tempColor = useMemo(() => new THREE.Color(), []);
-  const tempBezelColorB = useMemo(() => new THREE.Color(), []);
+  const tempColorB = useMemo(() => new THREE.Color(), []);
+  const tempColorC = useMemo(() => new THREE.Color(), []);
 
   useEffect(() => {
     if (!projectedOnceRef.current && screenElRef.current) {
       screenElRef.current.style.opacity = '0';
     }
   }, [screenElRef]);
+
+  useEffect(() => {
+    return () => {
+      document.body.style.cursor = 'auto';
+    };
+  }, []);
 
   const oledW = isPortrait ? 2.18 : 4.72;
   const oledH = isPortrait ? 4.72 : 2.18;
@@ -217,6 +240,28 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
     };
   }, [brushedRoughnessMap]);
 
+  const setPointerCursor = (active: boolean) => {
+    document.body.style.cursor = active ? 'pointer' : 'auto';
+  };
+
+  const handleActionPress = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    actionPressRef.current = 1;
+    onHardwareToggleMute?.();
+  };
+
+  const handleVolUpPress = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    volUpPressRef.current = 1;
+    onHardwareVolumeUp?.();
+  };
+
+  const handleVolDownPress = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    volDownPressRef.current = 1;
+    onHardwareVolumeDown?.();
+  };
+
   useFrame((state, delta) => {
     const group = phoneGroupRef.current;
     if (!group) return;
@@ -237,8 +282,39 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
     const startRotZ = isPortrait ? -0.18 : 0.18;
 
     const { bass, mid, treble, energy } = metricsRef.current;
+    // Frame reactivity primarily driven by mid & high frequencies (vocals, leads, hi-hats)
+    const midHigh = Math.min(1, mid * 0.56 + treble * 0.72);
+    const spark = Math.min(1, Math.max(0, midHigh - 0.14) * 1.25);
+
     const time = state.clock.elapsedTime;
     const reactive = isPlaying && isReactiveEnabled;
+
+    // Smooth hardware button depression spring-back
+    actionPressRef.current = THREE.MathUtils.damp(actionPressRef.current, 0, 14, dt);
+    volUpPressRef.current = THREE.MathUtils.damp(volUpPressRef.current, 0, 14, dt);
+    volDownPressRef.current = THREE.MathUtils.damp(volDownPressRef.current, 0, 14, dt);
+
+    if (isPortrait) {
+      if (actionBtnRef.current) {
+        actionBtnRef.current.position.x = -1.222 + actionPressRef.current * 0.012;
+      }
+      if (volUpBtnRef.current) {
+        volUpBtnRef.current.position.x = -1.222 + volUpPressRef.current * 0.012;
+      }
+      if (volDownBtnRef.current) {
+        volDownBtnRef.current.position.x = -1.222 + volDownPressRef.current * 0.012;
+      }
+    } else {
+      if (actionBtnRef.current) {
+        actionBtnRef.current.position.y = 1.222 - actionPressRef.current * 0.012;
+      }
+      if (volUpBtnRef.current) {
+        volUpBtnRef.current.position.y = 1.222 - volUpPressRef.current * 0.012;
+      }
+      if (volDownBtnRef.current) {
+        volDownBtnRef.current.position.y = 1.222 - volDownPressRef.current * 0.012;
+      }
+    }
 
     // Outer stage buttons hide during play so the 3D phone zooms closer for immersive playback
     const targetZ = isPlaying ? (isPortrait ? 1.62 : 1.15) : 1.35;
@@ -256,14 +332,14 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
 
     const settledRotX =
       -pointerY * 0.055 -
-      gyroY * 0.14 +
+      gyroY * 0.24 +
       (reactive ? Math.sin(time * 0.9) * 0.022 - bass * 0.024 : 0);
     const settledRotY =
       pointerX * 0.08 +
-      gyroX * 0.2 +
+      gyroX * 0.34 +
       (reactive ? Math.cos(time * 0.72) * 0.032 : 0);
     const settledRotZ =
-      -gyroX * 0.032 + (reactive ? Math.sin(time * 0.6) * 0.01 : 0);
+      -gyroX * 0.055 + (reactive ? Math.sin(time * 0.6) * 0.01 : 0);
 
     const desiredY = THREE.MathUtils.lerp(startPosY, floatY, ease);
     const desiredZ = THREE.MathUtils.lerp(startPosZ, targetZ, ease);
@@ -337,13 +413,19 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
       }
     }
 
-    // Multi-color edge rim lighting + glossy black front bezel glow during playback (excluding green)
-    const colorPhase = time * 0.24;
+    // Mid & High reactive multi-color glossy bezel lighting + rotating segmented frame chase
+    const colorPhase = time * (0.28 + midHigh * 0.16);
+    if (reactive) {
+      chaseAngleRef.current =
+        (chaseAngleRef.current + dt * (82 + mid * 130 + treble * 185)) % 360;
+    }
+
     if (frontBezelMatRef.current) {
       if (reactive) {
         sampleNonGreenRimColor(colorPhase + 0.12, tempColor);
         frontBezelMatRef.current.emissive.copy(tempColor);
-        frontBezelMatRef.current.emissiveIntensity = 0.26 + bass * 0.72 + energy * 0.48;
+        frontBezelMatRef.current.emissiveIntensity =
+          0.22 + mid * 0.58 + treble * 0.85 + spark * 0.35;
       } else {
         frontBezelMatRef.current.emissive.set('#000000');
         frontBezelMatRef.current.emissiveIntensity = 0;
@@ -353,62 +435,107 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
     if (screenEl) {
       if (reactive) {
         sampleNonGreenRimColor(colorPhase + 0.08, tempColor);
-        sampleNonGreenRimColor(colorPhase + 0.42, tempBezelColorB);
+        sampleNonGreenRimColor(colorPhase + 0.42, tempColorB);
         const rA = Math.round(tempColor.r * 255);
         const gA = Math.round(tempColor.g * 255);
         const bA = Math.round(tempColor.b * 255);
-        const rB = Math.round(tempBezelColorB.r * 255);
-        const gB = Math.round(tempBezelColorB.g * 255);
-        const bB = Math.round(tempBezelColorB.b * 255);
-        const outerSpread = (14 + bass * 20 + energy * 12).toFixed(1);
-        const innerSpread = (10 + mid * 14).toFixed(1);
-        const alphaA = (0.62 + energy * 0.34).toFixed(2);
-        const alphaB = (0.48 + mid * 0.36).toFixed(2);
+        const rB = Math.round(tempColorB.r * 255);
+        const gB = Math.round(tempColorB.g * 255);
+        const bB = Math.round(tempColorB.b * 255);
+        const outerSpread = (12 + mid * 14 + treble * 20).toFixed(1);
+        const innerSpread = (8 + midHigh * 14).toFixed(1);
+        const alphaA = Math.min(1, 0.55 + midHigh * 0.42).toFixed(2);
+        const alphaB = Math.min(1, 0.42 + treble * 0.48).toFixed(2);
         screenEl.style.borderColor = `rgba(${rA}, ${gA}, ${bA}, ${alphaA})`;
-        screenEl.style.boxShadow = `0 0 ${outerSpread}px rgba(${rA}, ${gA}, ${bA}, ${alphaA}), 0 0 ${(Number(outerSpread) * 1.45).toFixed(1)}px rgba(${rB}, ${gB}, ${bB}, ${alphaB}), inset 0 0 ${innerSpread}px rgba(${rA}, ${gA}, ${bA}, 0.55), inset 0 0 24px rgba(0, 0, 0, 0.85)`;
+        screenEl.style.boxShadow = `0 0 ${outerSpread}px rgba(${rA}, ${gA}, ${bA}, ${alphaA}), 0 0 ${(Number(outerSpread) * 1.45).toFixed(1)}px rgba(${rB}, ${gB}, ${bB}, ${alphaB}), inset 0 0 ${innerSpread}px rgba(${rA}, ${gA}, ${bA}, 0.52), inset 0 0 24px rgba(0, 0, 0, 0.85)`;
       } else {
         screenEl.style.borderColor = 'rgba(255, 255, 255, 0.16)';
         screenEl.style.boxShadow = 'inset 0 0 24px rgba(0, 0, 0, 0.85)';
       }
     }
 
+    // Segmented traveling light arcs rotating around the phone bezel on mid/high peaks (strictly no green)
+    const chaseEl = frameChaseRef.current;
+    if (chaseEl) {
+      if (reactive) {
+        sampleNonGreenRimColor(colorPhase, tempColor);
+        sampleNonGreenRimColor(colorPhase + 0.34, tempColorB);
+        sampleNonGreenRimColor(colorPhase + 0.68, tempColorC);
+
+        const c1 = `rgba(${Math.round(tempColor.r * 255)}, ${Math.round(tempColor.g * 255)}, ${Math.round(tempColor.b * 255)}, ${(0.65 + treble * 0.35).toFixed(2)})`;
+        const c2 = `rgba(${Math.round(tempColorB.r * 255)}, ${Math.round(tempColorB.g * 255)}, ${Math.round(tempColorB.b * 255)}, ${(0.65 + mid * 0.35).toFixed(2)})`;
+        const c3 = `rgba(${Math.round(tempColorC.r * 255)}, ${Math.round(tempColorC.g * 255)}, ${Math.round(tempColorC.b * 255)}, ${(0.65 + midHigh * 0.35).toFixed(2)})`;
+        const deg = chaseAngleRef.current.toFixed(1);
+
+        chaseEl.style.opacity = Math.min(1, 0.42 + midHigh * 0.58).toFixed(2);
+        chaseEl.style.background = `conic-gradient(from ${deg}deg, transparent 0deg, ${c1} 16deg, rgba(255,255,255,0.95) 28deg, ${c1} 42deg, transparent 62deg, transparent 118deg, ${c2} 136deg, rgba(255,255,255,0.9) 148deg, ${c2} 164deg, transparent 182deg, transparent 236deg, ${c3} 254deg, rgba(255,255,255,0.92) 268deg, ${c3} 284deg, transparent 306deg, transparent 360deg)`;
+      } else {
+        chaseEl.style.opacity = '0';
+      }
+    }
+
+    // Orbit 4 3D rim point lights around the titanium frame edge so light sweeps around the chassis
+    const orbitBase = time * (reactive ? 1.45 + midHigh * 1.1 : 0.35);
+    const orbitRx = isPortrait ? 2.15 : 3.2;
+    const orbitRy = isPortrait ? 3.2 : 2.15;
+
     if (rimLightLeftRef.current) {
+      rimLightLeftRef.current.position.set(
+        Math.cos(orbitBase) * orbitRx,
+        Math.sin(orbitBase) * orbitRy,
+        -1.55
+      );
       if (reactive) {
         rimLightLeftRef.current.color.copy(sampleNonGreenRimColor(colorPhase, tempColor));
-        rimLightLeftRef.current.intensity = 7.5 + bass * 10.5 + energy * 5.0;
+        rimLightLeftRef.current.intensity = 6.8 + treble * 11.5 + mid * 5.0;
       } else {
         rimLightLeftRef.current.color.set('#ec4899');
         rimLightLeftRef.current.intensity = 3.2;
       }
     }
     if (rimLightRightRef.current) {
+      rimLightRightRef.current.position.set(
+        Math.cos(orbitBase + Math.PI) * orbitRx,
+        Math.sin(orbitBase + Math.PI) * orbitRy,
+        -1.55
+      );
       if (reactive) {
         rimLightRightRef.current.color.copy(
           sampleNonGreenRimColor(colorPhase + 0.26, tempColor)
         );
-        rimLightRightRef.current.intensity = 6.5 + mid * 9.0 + energy * 4.5;
+        rimLightRightRef.current.intensity = 6.2 + mid * 10.5 + treble * 5.0;
       } else {
         rimLightRightRef.current.color.set('#38bdf8');
         rimLightRightRef.current.intensity = 2.6;
       }
     }
     if (rimLightTopRef.current) {
+      rimLightTopRef.current.position.set(
+        Math.cos(orbitBase + Math.PI * 0.5) * orbitRx,
+        Math.sin(orbitBase + Math.PI * 0.5) * orbitRy,
+        -1.55
+      );
       if (reactive) {
         rimLightTopRef.current.color.copy(
           sampleNonGreenRimColor(colorPhase + 0.52, tempColor)
         );
-        rimLightTopRef.current.intensity = 5.2 + treble * 7.5 + energy * 4.0;
+        rimLightTopRef.current.intensity = 5.4 + treble * 9.5 + energy * 3.5;
       } else {
         rimLightTopRef.current.color.set('#f472b6');
         rimLightTopRef.current.intensity = 1.6;
       }
     }
     if (rimLightBottomRef.current) {
+      rimLightBottomRef.current.position.set(
+        Math.cos(orbitBase + Math.PI * 1.5) * orbitRx,
+        Math.sin(orbitBase + Math.PI * 1.5) * orbitRy,
+        -1.55
+      );
       if (reactive) {
         rimLightBottomRef.current.color.copy(
           sampleNonGreenRimColor(colorPhase + 0.78, tempColor)
         );
-        rimLightBottomRef.current.intensity = 5.4 + bass * 8.0 + mid * 4.0;
+        rimLightBottomRef.current.intensity = 5.4 + mid * 9.0 + treble * 4.5;
       } else {
         rimLightBottomRef.current.color.set('#60a5fa');
         rimLightBottomRef.current.intensity = 1.6;
@@ -422,7 +549,7 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
 
   return (
     <>
-      {/* 4 Multi-Color Edge Rim Lights Orbiting Color Stops Around the Phone (No Green) */}
+      {/* 4 Orbiting Multi-Color Edge Rim Lights Sweeping Around the Phone (No Green) */}
       <pointLight
         ref={rimLightLeftRef}
         position={[-2.2, 0.4, -1.7]}
@@ -501,7 +628,7 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
           <meshStandardMaterial color="#240b19" metalness={0.08} roughness={0.82} />
         </mesh>
 
-        {/* Rear Pro Max Triple-Camera Plateau (Machined Optics & AR Sapphire Glass) */}
+        {/* Rear Pro Max Triple-Camera Plateau */}
         <group position={plateauPosition}>
           <mesh geometry={geometries.cameraPlateau}>
             <meshStandardMaterial
@@ -550,21 +677,63 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
           </mesh>
         </group>
 
-        {/* Precision Hardware Buttons & USB-C / Speakers */}
+        {/* Interactive Hardware Buttons: Single Top Action Button (Mute) + Volume Up / Down */}
         {isPortrait ? (
           <>
-            <mesh position={[-1.222, 1.15, 0]}>
-              <boxGeometry args={[0.026, 0.18, 0.064]} />
+            {/* Top Single Action Button -> Mute Toggle */}
+            <mesh ref={actionBtnRef} position={[-1.222, 1.15, 0]}>
+              <boxGeometry args={[0.028, 0.18, 0.064]} />
+              <meshStandardMaterial color="#7dd3fc" metalness={0.52} roughness={0.42} />
+            </mesh>
+            <mesh
+              position={[-1.26, 1.15, 0]}
+              onClick={handleActionPress}
+              onPointerOver={(e) => {
+                e.stopPropagation();
+                setPointerCursor(true);
+              }}
+              onPointerOut={() => setPointerCursor(false)}
+            >
+              <boxGeometry args={[0.14, 0.28, 0.24]} />
+              <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+            </mesh>
+
+            {/* Volume Up Button */}
+            <mesh ref={volUpBtnRef} position={[-1.222, 0.72, 0]}>
+              <boxGeometry args={[0.028, 0.32, 0.064]} />
               <meshStandardMaterial color="#592041" metalness={0.48} roughness={0.54} />
             </mesh>
-            <mesh position={[-1.222, 0.72, 0]}>
-              <boxGeometry args={[0.026, 0.32, 0.064]} />
+            <mesh
+              position={[-1.26, 0.72, 0]}
+              onClick={handleVolUpPress}
+              onPointerOver={(e) => {
+                e.stopPropagation();
+                setPointerCursor(true);
+              }}
+              onPointerOut={() => setPointerCursor(false)}
+            >
+              <boxGeometry args={[0.14, 0.38, 0.24]} />
+              <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+            </mesh>
+
+            {/* Volume Down Button */}
+            <mesh ref={volDownBtnRef} position={[-1.222, 0.3, 0]}>
+              <boxGeometry args={[0.028, 0.32, 0.064]} />
               <meshStandardMaterial color="#592041" metalness={0.48} roughness={0.54} />
             </mesh>
-            <mesh position={[-1.222, 0.3, 0]}>
-              <boxGeometry args={[0.026, 0.32, 0.064]} />
-              <meshStandardMaterial color="#592041" metalness={0.48} roughness={0.54} />
+            <mesh
+              position={[-1.26, 0.3, 0]}
+              onClick={handleVolDownPress}
+              onPointerOver={(e) => {
+                e.stopPropagation();
+                setPointerCursor(true);
+              }}
+              onPointerOut={() => setPointerCursor(false)}
+            >
+              <boxGeometry args={[0.14, 0.38, 0.24]} />
+              <meshBasicMaterial transparent opacity={0} depthWrite={false} />
             </mesh>
+
             <mesh position={[1.222, 0.55, 0]}>
               <boxGeometry args={[0.026, 0.48, 0.064]} />
               <meshStandardMaterial color="#592041" metalness={0.48} roughness={0.54} />
@@ -590,18 +759,60 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
           </>
         ) : (
           <>
-            <mesh position={[-1.15, 1.222, 0]}>
-              <boxGeometry args={[0.18, 0.026, 0.064]} />
+            {/* Top Single Action Button -> Mute Toggle */}
+            <mesh ref={actionBtnRef} position={[-1.15, 1.222, 0]}>
+              <boxGeometry args={[0.18, 0.028, 0.064]} />
+              <meshStandardMaterial color="#7dd3fc" metalness={0.52} roughness={0.42} />
+            </mesh>
+            <mesh
+              position={[-1.15, 1.26, 0]}
+              onClick={handleActionPress}
+              onPointerOver={(e) => {
+                e.stopPropagation();
+                setPointerCursor(true);
+              }}
+              onPointerOut={() => setPointerCursor(false)}
+            >
+              <boxGeometry args={[0.28, 0.14, 0.24]} />
+              <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+            </mesh>
+
+            {/* Volume Up Button */}
+            <mesh ref={volUpBtnRef} position={[-0.72, 1.222, 0]}>
+              <boxGeometry args={[0.32, 0.028, 0.064]} />
               <meshStandardMaterial color="#592041" metalness={0.48} roughness={0.54} />
             </mesh>
-            <mesh position={[-0.72, 1.222, 0]}>
-              <boxGeometry args={[0.32, 0.026, 0.064]} />
+            <mesh
+              position={[-0.72, 1.26, 0]}
+              onClick={handleVolUpPress}
+              onPointerOver={(e) => {
+                e.stopPropagation();
+                setPointerCursor(true);
+              }}
+              onPointerOut={() => setPointerCursor(false)}
+            >
+              <boxGeometry args={[0.38, 0.14, 0.24]} />
+              <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+            </mesh>
+
+            {/* Volume Down Button */}
+            <mesh ref={volDownBtnRef} position={[-0.3, 1.222, 0]}>
+              <boxGeometry args={[0.32, 0.028, 0.064]} />
               <meshStandardMaterial color="#592041" metalness={0.48} roughness={0.54} />
             </mesh>
-            <mesh position={[-0.3, 1.222, 0]}>
-              <boxGeometry args={[0.32, 0.026, 0.064]} />
-              <meshStandardMaterial color="#592041" metalness={0.48} roughness={0.54} />
+            <mesh
+              position={[-0.3, 1.26, 0]}
+              onClick={handleVolDownPress}
+              onPointerOver={(e) => {
+                e.stopPropagation();
+                setPointerCursor(true);
+              }}
+              onPointerOut={() => setPointerCursor(false)}
+            >
+              <boxGeometry args={[0.38, 0.14, 0.24]} />
+              <meshBasicMaterial transparent opacity={0} depthWrite={false} />
             </mesh>
+
             <mesh position={[-0.55, -1.222, 0]}>
               <boxGeometry args={[0.48, 0.026, 0.064]} />
               <meshStandardMaterial color="#592041" metalness={0.48} roughness={0.54} />
@@ -623,7 +834,7 @@ export const RedIphone18ProMax: React.FC<RedIphone18ProMaxProps> = ({
           </>
         )}
 
-        {/* Front Obsidian Ceramic Shield Bezel (glows reactively during music playback) */}
+        {/* Front Obsidian Ceramic Shield Bezel (glows on mid & high audio frequencies) */}
         <mesh geometry={geometries.frontBezel} position={[0, 0, 0.112]}>
           <meshStandardMaterial
             ref={frontBezelMatRef}

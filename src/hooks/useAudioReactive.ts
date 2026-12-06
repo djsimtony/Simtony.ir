@@ -8,6 +8,7 @@ const connectedNodes = new WeakMap<
   HTMLAudioElement,
   {
     ctx: AudioContext;
+    gain: GainNode;
     analyser: AnalyserNode;
     source: MediaElementAudioSourceNode;
   }
@@ -16,12 +17,16 @@ const connectedNodes = new WeakMap<
 interface UseAudioReactiveOptions {
   audioRef: React.RefObject<HTMLAudioElement | null>;
   isPlaying: boolean;
+  volume: number;
+  isMuted: boolean;
   barCount?: number;
 }
 
 export function useAudioReactive({
   audioRef,
   isPlaying,
+  volume,
+  isMuted,
   barCount = DEFAULT_BINS
 }: UseAudioReactiveOptions) {
   const [isLiveAudio, setIsLiveAudio] = useState(false);
@@ -35,8 +40,24 @@ export function useAudioReactive({
   });
 
   const analyserRef = useRef<AnalyserNode | null>(null);
+  const gainRef = useRef<GainNode | null>(null);
   const ctxRef = useRef<AudioContext | null>(null);
   const freqDataRef = useRef<Uint8Array<ArrayBuffer> | null>(null);
+  const volumeRef = useRef(volume);
+  const mutedRef = useRef(isMuted);
+
+  volumeRef.current = volume;
+  mutedRef.current = isMuted;
+
+  // Apply volume & mute through Web Audio GainNode (works on iOS Safari where audio.volume is read-only)
+  useEffect(() => {
+    const gainNode = gainRef.current;
+    const ctx = ctxRef.current;
+    const targetGain = isMuted ? 0 : Math.max(0, Math.min(1, volume));
+    if (gainNode && ctx) {
+      gainNode.gain.setTargetAtTime(targetGain, ctx.currentTime, 0.015);
+    }
+  }, [volume, isMuted]);
 
   const ensureAudioGraph = useCallback(async () => {
     const audio = audioRef.current;
@@ -48,7 +69,7 @@ export function useAudioReactive({
         window.location.href
       );
       if (sourceUrl.origin !== window.location.origin) {
-        // External host does not expose CORS on final redirect; avoid silencing audio via createMediaElementSource
+        // External host without CORS: skip createMediaElementSource so playback stays audible
         setIsLiveAudio(false);
         return;
       }
@@ -56,7 +77,13 @@ export function useAudioReactive({
       const existing = connectedNodes.get(audio);
       if (existing) {
         ctxRef.current = existing.ctx;
+        gainRef.current = existing.gain;
         analyserRef.current = existing.analyser;
+        const targetGain = mutedRef.current
+          ? 0
+          : Math.max(0, Math.min(1, volumeRef.current));
+        existing.gain.gain.setValueAtTime(targetGain, existing.ctx.currentTime);
+
         if (existing.ctx.state === 'suspended') {
           await existing.ctx.resume();
         }
@@ -77,16 +104,24 @@ export function useAudioReactive({
       if (!AudioCtx) return;
 
       const ctx = new AudioCtx();
+      const gain = ctx.createGain();
+      const initialGain = mutedRef.current
+        ? 0
+        : Math.max(0, Math.min(1, volumeRef.current));
+      gain.gain.setValueAtTime(initialGain, ctx.currentTime);
+
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 512;
-      analyser.smoothingTimeConstant = 0.8;
+      analyser.smoothingTimeConstant = 0.78;
 
       const source = ctx.createMediaElementSource(audio);
-      source.connect(analyser);
+      source.connect(gain);
+      gain.connect(analyser);
       analyser.connect(ctx.destination);
 
-      connectedNodes.set(audio, { ctx, analyser, source });
+      connectedNodes.set(audio, { ctx, gain, analyser, source });
       ctxRef.current = ctx;
+      gainRef.current = gain;
       analyserRef.current = analyser;
       freqDataRef.current = new Uint8Array(
         analyser.frequencyBinCount
@@ -97,7 +132,7 @@ export function useAudioReactive({
       }
       setIsLiveAudio(true);
     } catch {
-      // Cross-origin or autoplay restrictions gracefully fall back to harmonic pulse
+      // Fallback safely if browser restricts audio graph
       setIsLiveAudio(false);
     }
   }, [audioRef]);
@@ -136,13 +171,13 @@ export function useAudioReactive({
 
           let mSum = 0;
           for (let i = bassEnd; i < midEnd; i++) mSum += freqData[i];
-          targetMid = Math.min(1, (mSum / ((midEnd - bassEnd) * 255)) * 1.45);
+          targetMid = Math.min(1, (mSum / ((midEnd - bassEnd) * 255)) * 1.55);
 
           let tSum = 0;
           for (let i = midEnd; i < trebleEnd; i++) tSum += freqData[i];
           targetTreble = Math.min(
             1,
-            (tSum / ((trebleEnd - midEnd) * 255)) * 1.85
+            (tSum / ((trebleEnd - midEnd) * 255)) * 2.05
           );
 
           for (let i = 0; i < barCount; i++) {
@@ -165,8 +200,8 @@ export function useAudioReactive({
           const beatPhase = (t * (124 / 60)) % 1;
           const kick = Math.pow(Math.max(0, 1 - beatPhase * 2.4), 2.2);
           targetBass = 0.28 + kick * 0.62;
-          targetMid = 0.24 + Math.sin(t * 4.2) * 0.14 + kick * 0.25;
-          targetTreble = 0.18 + Math.cos(t * 7.5) * 0.12 + kick * 0.18;
+          targetMid = 0.28 + Math.sin(t * 4.8) * 0.18 + kick * 0.26;
+          targetTreble = 0.22 + Math.cos(t * 8.2) * 0.16 + kick * 0.22;
 
           for (let i = 0; i < barCount; i++) {
             const norm = i / (barCount - 1);
@@ -193,12 +228,12 @@ export function useAudioReactive({
         }
       }
 
-      const smooth = isPlaying ? 0.26 : 0.08;
+      const smooth = isPlaying ? 0.28 : 0.08;
       current.bass += (targetBass - current.bass) * smooth;
       current.mid += (targetMid - current.mid) * smooth;
       current.treble += (targetTreble - current.treble) * smooth;
       current.energy =
-        current.bass * 0.5 + current.mid * 0.32 + current.treble * 0.18;
+        current.bass * 0.36 + current.mid * 0.36 + current.treble * 0.28;
 
       rafId = requestAnimationFrame(tick);
     };

@@ -6,7 +6,7 @@ export interface GyroState {
   active: boolean;
 }
 
-interface DeviceOrientationPermissionConstructor {
+interface PermissionEventConstructor {
   requestPermission?: () => Promise<'granted' | 'denied'>;
 }
 
@@ -18,67 +18,112 @@ export function useDeviceGyroscope(enabled: boolean) {
   const gyroRef = useRef<GyroState>({ x: 0, y: 0, active: false });
   const baselineBetaRef = useRef<number | null>(null);
   const baselineGammaRef = useRef<number | null>(null);
+  const orientationActiveRef = useRef(false);
   const listeningRef = useRef(false);
-  const listenerRef = useRef<((e: DeviceOrientationEvent) => void) | null>(null);
+  const orientationHandlerRef = useRef<((e: DeviceOrientationEvent) => void) | null>(null);
+  const motionHandlerRef = useRef<((e: DeviceMotionEvent) => void) | null>(null);
 
-  const attachListener = useCallback(() => {
+  const attachListeners = useCallback(() => {
     if (typeof window === 'undefined' || listeningRef.current) return;
 
     const handleOrientation = (e: DeviceOrientationEvent) => {
       if (typeof e.gamma !== 'number' || typeof e.beta !== 'number') return;
 
-      // Capture user's comfortable holding angle on first reading, then gently track slow posture shifts
+      orientationActiveRef.current = true;
+
       if (baselineBetaRef.current === null) {
-        baselineBetaRef.current = clamp(e.beta, 15, 75);
+        baselineBetaRef.current = clamp(e.beta, 15, 78);
       } else {
         baselineBetaRef.current +=
-          (clamp(e.beta, 15, 75) - baselineBetaRef.current) * 0.008;
+          (clamp(e.beta, 15, 78) - baselineBetaRef.current) * 0.002;
       }
 
       if (baselineGammaRef.current === null) {
-        baselineGammaRef.current = clamp(e.gamma, -20, 20);
+        baselineGammaRef.current = clamp(e.gamma, -22, 22);
       } else {
         baselineGammaRef.current +=
-          (clamp(e.gamma, -20, 20) - baselineGammaRef.current) * 0.008;
+          (clamp(e.gamma, -22, 22) - baselineGammaRef.current) * 0.002;
       }
 
       const deltaGamma = e.gamma - baselineGammaRef.current;
       const deltaBeta = e.beta - baselineBetaRef.current;
 
-      // +/- 26 deg maps smoothly to [-1, 1]
-      const nextX = clamp(deltaGamma / 26, -1, 1);
-      const nextY = clamp(deltaBeta / 26, -1, 1);
+      const nextX = clamp(deltaGamma / 18, -1, 1);
+      const nextY = clamp(deltaBeta / 18, -1, 1);
 
-      gyroRef.current.x = gyroRef.current.x + (nextX - gyroRef.current.x) * 0.25;
-      gyroRef.current.y = gyroRef.current.y + (nextY - gyroRef.current.y) * 0.25;
+      gyroRef.current.x = gyroRef.current.x + (nextX - gyroRef.current.x) * 0.34;
+      gyroRef.current.y = gyroRef.current.y + (nextY - gyroRef.current.y) * 0.34;
       gyroRef.current.active = true;
     };
 
-    listenerRef.current = handleOrientation;
+    // Fallback for iOS webviews where DeviceOrientation gamma/beta may be null but gravity vector works
+    const handleMotion = (e: DeviceMotionEvent) => {
+      if (orientationActiveRef.current) return;
+      const g = e.accelerationIncludingGravity;
+      if (!g || typeof g.x !== 'number' || typeof g.y !== 'number') return;
+
+      const nextX = clamp(g.x / 5.2, -1, 1);
+      const nextY = clamp((g.y + 6.5) / 4.8, -1, 1);
+
+      gyroRef.current.x = gyroRef.current.x + (nextX - gyroRef.current.x) * 0.2;
+      gyroRef.current.y = gyroRef.current.y + (nextY - gyroRef.current.y) * 0.2;
+      gyroRef.current.active = true;
+    };
+
+    orientationHandlerRef.current = handleOrientation;
+    motionHandlerRef.current = handleMotion;
     window.addEventListener('deviceorientation', handleOrientation, true);
+    window.addEventListener('devicemotion', handleMotion, true);
     listeningRef.current = true;
   }, []);
 
-  const requestGyroPermission = useCallback(async () => {
-    if (typeof window === 'undefined' || !enabled) return;
-    const ctor = window.DeviceOrientationEvent as unknown as
-      | DeviceOrientationPermissionConstructor
+  // Must be called synchronously inside a real iOS click/touchend handler (never pointerdown)
+  const requestGyroPermission = useCallback(() => {
+    if (typeof window === 'undefined') return;
+
+    const orientCtor = window.DeviceOrientationEvent as unknown as
+      | PermissionEventConstructor
+      | undefined;
+    const motionCtor = window.DeviceMotionEvent as unknown as
+      | PermissionEventConstructor
       | undefined;
 
-    if (ctor && typeof ctor.requestPermission === 'function') {
+    if (orientCtor && typeof orientCtor.requestPermission === 'function') {
       try {
-        const res = await ctor.requestPermission();
-        if (res === 'granted') {
-          attachListener();
-        }
+        void orientCtor
+          .requestPermission()
+          .then((res) => {
+            if (res === 'granted') {
+              attachListeners();
+            }
+          })
+          .catch(() => {
+            // Try motion fallback permission if orientation fails
+          });
       } catch {
-        // Permission dismissed or unavailable inside embedded iframe
+        // Ignore synchronous error in restricted iframes
       }
-      return;
+    } else {
+      attachListeners();
     }
 
-    attachListener();
-  }, [attachListener, enabled]);
+    if (motionCtor && typeof motionCtor.requestPermission === 'function') {
+      try {
+        void motionCtor
+          .requestPermission()
+          .then((res) => {
+            if (res === 'granted') {
+              attachListeners();
+            }
+          })
+          .catch(() => {
+            // Ignore motion dismissal
+          });
+      } catch {
+        // Ignore synchronous error
+      }
+    }
+  }, [attachListeners]);
 
   useEffect(() => {
     if (!enabled) {
@@ -88,30 +133,41 @@ export function useDeviceGyroscope(enabled: boolean) {
       return;
     }
 
-    const ctor = window.DeviceOrientationEvent as unknown as
-      | DeviceOrientationPermissionConstructor
+    const orientCtor = window.DeviceOrientationEvent as unknown as
+      | PermissionEventConstructor
       | undefined;
 
-    // Android & non-iOS browsers emit deviceorientation without explicit prompt
-    if (!ctor || typeof ctor.requestPermission !== 'function') {
-      attachListener();
+    if (!orientCtor || typeof orientCtor.requestPermission !== 'function') {
+      attachListeners();
     }
 
-    // Request iOS Safari gyroscope access seamlessly on the user's first tap
-    const onFirstTouch = () => {
-      void requestGyroPermission();
+    // iOS 13+ requires click or touchend (pointerdown does NOT satisfy Safari user-gesture check)
+    const onGesture = () => {
+      requestGyroPermission();
     };
-    window.addEventListener('pointerdown', onFirstTouch, { once: true, passive: true });
+    window.addEventListener('touchend', onGesture, { passive: true, capture: true });
+    window.addEventListener('click', onGesture, { passive: true, capture: true });
 
     return () => {
-      window.removeEventListener('pointerdown', onFirstTouch);
-      if (listeningRef.current && listenerRef.current) {
-        window.removeEventListener('deviceorientation', listenerRef.current, true);
+      window.removeEventListener('touchend', onGesture, true);
+      window.removeEventListener('click', onGesture, true);
+      if (listeningRef.current) {
+        if (orientationHandlerRef.current) {
+          window.removeEventListener(
+            'deviceorientation',
+            orientationHandlerRef.current,
+            true
+          );
+        }
+        if (motionHandlerRef.current) {
+          window.removeEventListener('devicemotion', motionHandlerRef.current, true);
+        }
         listeningRef.current = false;
-        listenerRef.current = null;
+        orientationHandlerRef.current = null;
+        motionHandlerRef.current = null;
       }
     };
-  }, [attachListener, enabled, requestGyroPermission]);
+  }, [attachListeners, enabled, requestGyroPermission]);
 
   return { gyroRef, requestGyroPermission };
 }

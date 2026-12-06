@@ -1,6 +1,7 @@
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
+import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { EPISODES, MIX_META, getEpisodeBySlug } from './src/data/episodes.ts';
 import type { Episode } from './src/types/mix.ts';
@@ -372,6 +373,232 @@ async function fetchChannelVideos(forceRefresh = false): Promise<YouTubeItem[]> 
   return videos;
 }
 
+interface SocialTrackPreview {
+  title: string;
+  url: string;
+  artworkUrl: string;
+  publishedAt: string;
+  duration?: string;
+}
+
+interface SocialPreviewPayload {
+  updatedDate: string;
+  updatedAt: string;
+  instagram: {
+    handle: string;
+    displayName: string;
+    bio: string;
+    avatarUrl: string;
+    featuredImageUrl: string;
+    featuredTitle: string;
+    profileUrl: string;
+  };
+  youtube: {
+    handle: string;
+    displayName: string;
+    videoCount: number;
+    avatarUrl: string;
+    profileUrl: string;
+    latestVideos: Array<{
+      id: string;
+      title: string;
+      thumbnailUrl: string;
+      watchUrl: string;
+      publishedAt: string;
+      isShort: boolean;
+    }>;
+  };
+  soundcloud: {
+    handle: string;
+    displayName: string;
+    bio: string;
+    avatarUrl: string;
+    trackCount: number;
+    profileUrl: string;
+    latestTracks: SocialTrackPreview[];
+  };
+}
+
+let cachedSocialPreview: SocialPreviewPayload | null = null;
+
+function getTehranDateKey(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Tehran',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(new Date());
+}
+
+function stripCdata(input: string): string {
+  return decodeXmlEntities(
+    input.replace(/^<!\[CDATA\[([\s\S]*?)\]\]>$/, '$1').trim()
+  );
+}
+
+async function fetchSoundCloudPreview() {
+  const profileUrl = 'https://soundcloud.com/djsimtony';
+  let displayName = 'DJ SIMTONY';
+  let bio = 'DJ SIMTONY UPCOMING WITH SUNLIGHT SET MIX';
+  let avatarUrl: string = MIX_META.logoSrc;
+  let trackCount = 1;
+  let userId = '1497842171';
+  const latestTracks: SocialTrackPreview[] = [];
+
+  try {
+    const res = await fetch(profileUrl, {
+      headers: {
+        'User-Agent':
+          'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36'
+      }
+    });
+    if (res.ok) {
+      const html = await res.text();
+      const hydrationMatch = html.match(
+        /window\.__sc_hydration\s*=\s*(\[[\s\S]*?\]);/
+      );
+      if (hydrationMatch) {
+        const hydration = JSON.parse(hydrationMatch[1]) as Array<{
+          hydratable?: string;
+          data?: {
+            id?: number | string;
+            username?: string;
+            description?: string;
+            avatar_url?: string;
+            track_count?: number;
+          };
+        }>;
+        const userObj = hydration.find((h) => h.hydratable === 'user')?.data;
+        if (userObj) {
+          if (userObj.id) userId = String(userObj.id);
+          if (userObj.username) displayName = userObj.username;
+          if (userObj.description) bio = userObj.description;
+          if (userObj.avatar_url) {
+            avatarUrl = userObj.avatar_url.replace('-large.', '-t500x500.');
+          }
+          if (typeof userObj.track_count === 'number') {
+            trackCount = userObj.track_count;
+          }
+        }
+      }
+    }
+  } catch {
+    // Keep graceful baseline profile info
+  }
+
+  try {
+    const rssRes = await fetch(
+      `https://feeds.soundcloud.com/users/soundcloud:users:${userId}/sounds.rss`
+    );
+    if (rssRes.ok) {
+      const xml = await rssRes.text();
+      const items = xml.match(/<item>[\s\S]*?<\/item>/g) ?? [];
+      for (const item of items.slice(0, 3)) {
+        const rawTitle = extractTag(item, 'title');
+        const title = stripCdata(rawTitle);
+        const url = stripCdata(extractTag(item, 'link')) || profileUrl;
+        const publishedAt = stripCdata(extractTag(item, 'pubDate'));
+        const duration = stripCdata(extractTag(item, 'itunes:duration'));
+        const artMatch = item.match(/<itunes:image[^>]+href="([^"]+)"/i);
+        const artworkUrl = artMatch?.[1] ?? avatarUrl ?? MIX_META.coverSrc;
+        if (title) {
+          latestTracks.push({ title, url, artworkUrl, publishedAt, duration });
+        }
+      }
+    }
+  } catch {
+    // Ignore RSS network error
+  }
+
+  return {
+    handle: '@djsimtony',
+    displayName,
+    bio,
+    avatarUrl,
+    trackCount: Math.max(trackCount, latestTracks.length),
+    profileUrl,
+    latestTracks
+  };
+}
+
+async function fetchInstagramPreview() {
+  const profileUrl = 'https://www.instagram.com/DJSIMTONY/';
+  let displayName = 'DJ SIMTONY · Samaneh Beikzadeh';
+  let bio = 'Tehran-based DJ & Producer · Deep House & Deep Tech · SUNLIGHT Series';
+  let avatarUrl: string = MIX_META.logoSrc;
+
+  try {
+    const res = await fetch(profileUrl, {
+      headers: {
+        'User-Agent':
+          'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
+        'Accept-Language': 'en-US,en;q=0.9'
+      }
+    });
+    if (res.ok) {
+      const html = await res.text();
+      const ogTitle = html.match(/property="og:title"[^>]+content="([^"]+)"/i)?.[1];
+      const ogDesc = html.match(
+        /property="og:description"[^>]+content="([^"]+)"/i
+      )?.[1];
+      const ogImg = html.match(/property="og:image"[^>]+content="([^"]+)"/i)?.[1];
+      if (ogTitle) displayName = decodeXmlEntities(ogTitle);
+      if (ogDesc) bio = decodeXmlEntities(ogDesc);
+      if (ogImg) avatarUrl = ogImg;
+    }
+  } catch {
+    // Public fallback profile preview
+  }
+
+  return {
+    handle: '@DJSIMTONY',
+    displayName,
+    bio,
+    avatarUrl,
+    featuredImageUrl: MIX_META.coverSrc,
+    featuredTitle: 'SUNLIGHT EP 01 — Melodic Dusk & Peak Horizon',
+    profileUrl
+  };
+}
+
+async function fetchDailySocialPreview(force = false): Promise<SocialPreviewPayload> {
+  const todayKey = getTehranDateKey();
+  if (!force && cachedSocialPreview && cachedSocialPreview.updatedDate === todayKey) {
+    return cachedSocialPreview;
+  }
+
+  const [videos, soundcloud, instagram] = await Promise.all([
+    fetchChannelVideos(force),
+    fetchSoundCloudPreview(),
+    fetchInstagramPreview()
+  ]);
+
+  const payload: SocialPreviewPayload = {
+    updatedDate: todayKey,
+    updatedAt: new Date().toISOString(),
+    instagram,
+    youtube: {
+      handle: CHANNEL_HANDLE,
+      displayName: 'DJ SIMTONY',
+      videoCount: videos.length,
+      avatarUrl: MIX_META.logoSrc,
+      profileUrl: `https://www.youtube.com/${CHANNEL_HANDLE}`,
+      latestVideos: videos.slice(0, 3).map((v) => ({
+        id: v.id,
+        title: v.title,
+        thumbnailUrl: v.thumbnailUrl,
+        watchUrl: v.watchUrl,
+        publishedAt: v.publishedAt,
+        isShort: v.isShort
+      }))
+    },
+    soundcloud
+  };
+
+  cachedSocialPreview = payload;
+  return payload;
+}
+
 async function startServer() {
   const app = express();
 
@@ -392,6 +619,92 @@ async function startServer() {
       res.status(502).json({ error: message, videos: [] });
     }
   });
+
+  // Daily-updated social channels hover preview feed (keyed by Asia/Tehran date)
+  app.get('/api/social-preview', async (req, res) => {
+    try {
+      const force = req.query.force === '1';
+      const preview = await fetchDailySocialPreview(force);
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.json(preview);
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Failed to fetch social preview';
+      res.status(502).json({ error: message });
+    }
+  });
+
+  // Same-origin audio proxy with Range support so Web Audio GainNode & AnalyserNode work on iOS/mobile & desktop
+  const handleAudioStream = async (req: express.Request, res: express.Response) => {
+    const episode = getEpisodeBySlug(req.params.slug);
+    if (!episode || !episode.released || !episode.audioSrc) {
+      res.status(404).end();
+      return;
+    }
+
+    const controller = new AbortController();
+    req.on('close', () => controller.abort());
+
+    try {
+      const upstreamHeaders: Record<string, string> = {};
+      if (typeof req.headers.range === 'string') {
+        upstreamHeaders.Range = req.headers.range;
+      }
+
+      const upstream = await fetch(episode.audioSrc, {
+        method: req.method === 'HEAD' ? 'HEAD' : 'GET',
+        headers: upstreamHeaders,
+        signal: controller.signal
+      });
+
+      if (!upstream.ok && upstream.status !== 206) {
+        res.status(upstream.status).end();
+        return;
+      }
+
+      res.status(upstream.status);
+      const copyHeaders = [
+        'content-type',
+        'content-length',
+        'content-range',
+        'accept-ranges',
+        'etag',
+        'last-modified'
+      ];
+      for (const h of copyHeaders) {
+        const val = upstream.headers.get(h);
+        if (val) res.setHeader(h, val);
+      }
+      if (!res.getHeader('content-type')) {
+        res.setHeader('content-type', 'audio/mpeg');
+      }
+      if (!res.getHeader('accept-ranges')) {
+        res.setHeader('accept-ranges', 'bytes');
+      }
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+
+      if (req.method === 'HEAD' || !upstream.body) {
+        res.end();
+        return;
+      }
+
+      const nodeStream = Readable.fromWeb(
+        upstream.body as unknown as import('node:stream/web').ReadableStream<Uint8Array>
+      );
+      nodeStream.on('error', () => {
+        if (!res.headersSent) res.status(502);
+        res.end();
+      });
+      nodeStream.pipe(res);
+    } catch {
+      if (!controller.signal.aborted && !res.headersSent) {
+        res.status(502).json({ error: 'Audio stream unavailable' });
+      }
+    }
+  };
+
+  app.get('/api/audio-stream/:slug', handleAudioStream);
+  app.head('/api/audio-stream/:slug', handleAudioStream);
 
   // Search Engine Crawl Rules
   app.get('/robots.txt', (req, res) => {

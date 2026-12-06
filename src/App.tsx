@@ -3,6 +3,7 @@ import { UserRound } from 'lucide-react';
 import { EPISODES, MIX_META, getEpisodeBySlug } from './data/episodes';
 import type { Episode, MediaMode, YouTubeVideoItem } from './types/mix';
 import { useAudioReactive } from './hooks/useAudioReactive';
+import { useDeviceGyroscope } from './hooks/useDeviceGyroscope';
 import { useIsPortrait } from './hooks/useIsPortrait';
 import { AmbientGlow } from './components/stage/AmbientGlow';
 import { SeasonalPrecipitation } from './components/stage/SeasonalPrecipitation';
@@ -55,13 +56,24 @@ export function App() {
     initialSetmix ?? EPISODES[0]
   );
   const [isPlaying, setIsPlaying] = useState(false);
-  const [isReactiveEnabled, setIsReactiveEnabled] = useState(true);
+  const [isReactiveEnabled, setIsReactiveEnabled] = useState(false);
+  const [useDirectAudioFallback, setUseDirectAudioFallback] = useState(false);
   const [audioMissingFallback, setAudioMissingFallback] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(0.85);
   const [isMuted, setIsMuted] = useState(false);
+  const [hardwareHud, setHardwareHud] = useState<{
+    label: string;
+    muted: boolean;
+    volume: number;
+  } | null>(null);
+  const hudTimerRef = useRef<number | null>(null);
+
   const isPortrait = useIsPortrait();
+  const { gyroRef, requestGyroPermission } = useDeviceGyroscope(
+    isPortrait && isReactiveEnabled
+  );
 
   const [youtubeVideos, setYoutubeVideos] = useState<YouTubeVideoItem[]>(
     INITIAL_YOUTUBE_VIDEOS
@@ -75,8 +87,35 @@ export function App() {
   const { metricsRef, isLiveAudio, ensureAudioGraph } = useAudioReactive({
     audioRef,
     isPlaying,
+    volume,
+    isMuted,
     barCount: 28
   });
+
+  const resolvedAudioSrc = activeEpisode.audioSrc
+    ? useDirectAudioFallback
+      ? activeEpisode.audioSrc
+      : `/api/audio-stream/${encodeURIComponent(activeEpisode.slug)}`
+    : undefined;
+
+  const showHardwareHud = useCallback(
+    (label: string, nextMuted: boolean, nextVol: number) => {
+      setHardwareHud({ label, muted: nextMuted, volume: nextVol });
+      if (hudTimerRef.current) {
+        window.clearTimeout(hudTimerRef.current);
+      }
+      hudTimerRef.current = window.setTimeout(() => {
+        setHardwareHud(null);
+      }, 1450);
+    },
+    []
+  );
+
+  useEffect(() => {
+    return () => {
+      if (hudTimerRef.current) window.clearTimeout(hudTimerRef.current);
+    };
+  }, []);
 
   const syncYouTubeChannel = useCallback(async (forceRefresh = false) => {
     setIsSyncingVideos(true);
@@ -112,6 +151,7 @@ export function App() {
       const matched = matchEpisodeFromLocation();
       if (matched) {
         setActiveEpisode(matched);
+        setUseDirectAudioFallback(false);
         setMediaMode('music');
         setShowEntryLauncher(false);
         setDetailsEpisode(null);
@@ -162,12 +202,12 @@ export function App() {
     }
   }, [dedicatedEpisode]);
 
-  // Sync volume & mute to <audio>
+  // Sync volume & mute to <audio> (GainNode handles mobile/iOS gain when WebAudio live graph is connected)
   useEffect(() => {
     if (!audioRef.current) return;
-    audioRef.current.volume = volume;
+    audioRef.current.volume = isLiveAudio ? 1 : volume;
     audioRef.current.muted = isMuted;
-  }, [volume, isMuted]);
+  }, [isLiveAudio, volume, isMuted]);
 
   // Advance simulated timer if browser blocks audio or file is swapped out
   useEffect(() => {
@@ -180,6 +220,9 @@ export function App() {
 
   const handleModeChange = useCallback(
     (nextMode: MediaMode) => {
+      if (isReactiveEnabled) {
+        requestGyroPermission();
+      }
       if (nextMode === 'video' && isPlaying) {
         audioRef.current?.pause();
         setIsPlaying(false);
@@ -187,7 +230,7 @@ export function App() {
       setMediaMode(nextMode);
       setShowEntryLauncher(false);
     },
-    [isPlaying]
+    [isPlaying, isReactiveEnabled, requestGyroPermission]
   );
 
   const handleSelectVideo = useCallback(
@@ -202,6 +245,9 @@ export function App() {
   );
 
   const handleTogglePlay = useCallback(async () => {
+    if (isReactiveEnabled) {
+      requestGyroPermission();
+    }
     const audio = audioRef.current;
 
     if (audioMissingFallback) {
@@ -218,15 +264,14 @@ export function App() {
     }
 
     try {
-      const playPromise = audio.play();
-      void ensureAudioGraph();
-      await playPromise;
+      await ensureAudioGraph();
+      await audio.play();
       setIsPlaying(true);
     } catch {
       setAudioMissingFallback(true);
       setIsPlaying(true);
     }
-  }, [audioMissingFallback, ensureAudioGraph, isPlaying]);
+  }, [audioMissingFallback, ensureAudioGraph, isPlaying, isReactiveEnabled, requestGyroPermission]);
 
   const handleSelectEpisode = useCallback(
     (episode: Episode) => {
@@ -234,6 +279,7 @@ export function App() {
       if (episode.id === activeEpisode.id) {
         void handleTogglePlay();
       } else {
+        setUseDirectAudioFallback(false);
         setActiveEpisode(episode);
         setCurrentTime(0);
       }
@@ -246,6 +292,7 @@ export function App() {
     if (typeof window !== 'undefined' && window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath);
     }
+    setUseDirectAudioFallback(false);
     setActiveEpisode(episode);
     setMediaMode('music');
     setShowEntryLauncher(false);
@@ -283,24 +330,51 @@ export function App() {
   );
 
   const handleVolumeChange = useCallback((val: number) => {
-    setVolume(val);
-    if (val > 0) setIsMuted(false);
+    const clamped = Math.max(0, Math.min(1, val));
+    setVolume(clamped);
+    if (clamped > 0) setIsMuted(false);
   }, []);
 
   const handleToggleMute = useCallback(() => {
     setIsMuted((prev) => !prev);
   }, []);
 
+  const handleHardwareVolumeUp = useCallback(() => {
+    const nextVol = Math.min(1, Math.round((volume + 0.1) * 100) / 100);
+    setVolume(nextVol);
+    setIsMuted(false);
+    showHardwareHud('Volume +', false, nextVol);
+  }, [showHardwareHud, volume]);
+
+  const handleHardwareVolumeDown = useCallback(() => {
+    const nextVol = Math.max(0, Math.round((volume - 0.1) * 100) / 100);
+    setVolume(nextVol);
+    const nextMuted = nextVol === 0 ? true : isMuted;
+    if (nextVol === 0) setIsMuted(true);
+    showHardwareHud('Volume -', nextMuted, nextVol);
+  }, [isMuted, showHardwareHud, volume]);
+
+  const handleHardwareToggleMute = useCallback(() => {
+    const nextMuted = !isMuted;
+    setIsMuted(nextMuted);
+    showHardwareHud(nextMuted ? 'Muted' : 'Sound On', nextMuted, volume);
+  }, [isMuted, showHardwareHud, volume]);
+
   const handleToggleReactive = useCallback(() => {
-    setIsReactiveEnabled((prev) => !prev);
-  }, []);
+    const next = !isReactiveEnabled;
+    if (next) {
+      // Must run synchronously inside tap/click handler on iOS Safari (outside setState updater)
+      requestGyroPermission();
+    }
+    setIsReactiveEnabled(next);
+  }, [isReactiveEnabled, requestGyroPermission]);
 
   return (
     <main className="relative h-[100dvh] w-screen overflow-hidden bg-[#05020a]">
-      {/* Real HTML5 Audio Element */}
+      {/* Real HTML5 Audio Element routed via same-origin Range proxy for mobile GainNode & live FFT */}
       <audio
         ref={audioRef}
-        src={activeEpisode.audioSrc}
+        src={resolvedAudioSrc}
         preload="metadata"
         onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => {
@@ -308,7 +382,13 @@ export function App() {
           setAudioMissingFallback(false);
         }}
         onEnded={() => setIsPlaying(false)}
-        onError={() => setAudioMissingFallback(true)}
+        onError={() => {
+          if (!useDirectAudioFallback && activeEpisode.audioSrc) {
+            setUseDirectAudioFallback(true);
+          } else {
+            setAudioMissingFallback(true);
+          }
+        }}
       />
 
       {/* Multi-Color Non-Green Audio-Reactive Glow Behind the 3D Phone */}
@@ -324,7 +404,7 @@ export function App() {
         isReactiveEnabled={isReactiveEnabled}
       />
 
-      {/* Stage Header: Left Brand + About | Right Live Tehran Time & Date (auto-hides during playback) */}
+      {/* Stage Header: Left About Button | Right Live Tehran Time & Date (auto-hides during playback) */}
       <header
         aria-hidden={isPlaying}
         className={`pointer-events-none fixed inset-x-2 top-2.5 z-50 flex flex-nowrap items-center justify-between gap-1 transition-all duration-300 sm:inset-x-6 sm:top-5 sm:gap-2 ${
@@ -332,25 +412,6 @@ export function App() {
         }`}
       >
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <div
-            className={`stage-glass-surface flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 sm:gap-2.5 sm:px-3.5 sm:py-1.5 ${
-              isPlaying ? 'pointer-events-none' : 'pointer-events-auto'
-            }`}
-          >
-            <img
-              src={MIX_META.logoSrc}
-              alt="DJSIMTONY"
-              referrerPolicy="no-referrer"
-              className="h-3.5 w-3.5 rounded-full object-cover sm:h-5 sm:w-5"
-              onError={(e) => {
-                e.currentTarget.style.display = 'none';
-              }}
-            />
-            <span className="whitespace-nowrap font-[family-name:var(--font-display)] text-[10px] font-bold tracking-[0.14em] text-white sm:text-xs sm:tracking-[0.22em]">
-              {MIX_META.artist}
-            </span>
-          </div>
-
           <button
             type="button"
             tabIndex={isPlaying ? -1 : 0}
@@ -375,6 +436,11 @@ export function App() {
         isReactiveEnabled={isReactiveEnabled}
         isPortrait={isPortrait}
         metricsRef={metricsRef}
+        gyroRef={gyroRef}
+        onHardwareVolumeUp={handleHardwareVolumeUp}
+        onHardwareVolumeDown={handleHardwareVolumeDown}
+        onHardwareToggleMute={handleHardwareToggleMute}
+        hardwareHud={hardwareHud}
       >
         <div className="relative h-full w-full">
           <LogoBootScreen
@@ -383,48 +449,59 @@ export function App() {
             videoCount={youtubeVideos.length}
             onSelectMode={handleModeChange}
           />
-          {mediaMode === 'music' ? (
-            <MusicPlayerUI
-              episodes={EPISODES}
-              activeEpisode={activeEpisode}
-              mode={mediaMode}
-              isPortrait={isPortrait}
-              isReactiveEnabled={isReactiveEnabled}
-              videoCount={youtubeVideos.length}
-              isPlaying={isPlaying}
-              isLiveAudio={isLiveAudio}
-              audioMissingFallback={audioMissingFallback}
-              currentTime={currentTime}
-              duration={duration}
-              volume={volume}
-              isMuted={isMuted}
-              metricsRef={metricsRef}
-              onTogglePlay={handleTogglePlay}
-              onSeek={handleSeek}
-              onSkip={handleSkip}
-              onVolumeChange={handleVolumeChange}
-              onToggleMute={handleToggleMute}
-              onSelectEpisode={handleSelectEpisode}
-              onModeChange={handleModeChange}
-              onToggleReactive={handleToggleReactive}
-              onOpenArtwork={() => setIsArtworkOpen(true)}
-              onOpenDetails={(ep) => setDetailsEpisode(ep)}
-            />
-          ) : (
-            <VideoPlayerUI
-              videos={youtubeVideos}
-              activeVideo={activeVideo}
-              isSyncing={isSyncingVideos}
-              syncError={videoSyncError}
-              mode={mediaMode}
-              isPortrait={isPortrait}
-              isReactiveEnabled={isReactiveEnabled}
-              onModeChange={handleModeChange}
-              onSelectVideo={handleSelectVideo}
-              onRefreshVideos={() => void syncYouTubeChannel(true)}
-              onToggleReactive={handleToggleReactive}
-            />
-          )}
+          <div
+            aria-hidden={showEntryLauncher}
+            className={
+              showEntryLauncher
+                ? 'pointer-events-none invisible h-full w-full'
+                : 'h-full w-full'
+            }
+          >
+            {mediaMode === 'music' ? (
+              <MusicPlayerUI
+                episodes={EPISODES}
+                activeEpisode={activeEpisode}
+                mode={mediaMode}
+                isPortrait={isPortrait}
+                isReactiveEnabled={isReactiveEnabled}
+                videoCount={youtubeVideos.length}
+                isPlaying={isPlaying}
+                isLiveAudio={isLiveAudio}
+                audioMissingFallback={audioMissingFallback}
+                currentTime={currentTime}
+                duration={duration}
+                volume={volume}
+                isMuted={isMuted}
+                metricsRef={metricsRef}
+                onTogglePlay={handleTogglePlay}
+                onSeek={handleSeek}
+                onSkip={handleSkip}
+                onVolumeChange={handleVolumeChange}
+                onToggleMute={handleToggleMute}
+                onSelectEpisode={handleSelectEpisode}
+                onModeChange={handleModeChange}
+                onOpenMenu={() => setShowEntryLauncher(true)}
+                onToggleReactive={handleToggleReactive}
+                onOpenArtwork={() => setIsArtworkOpen(true)}
+                onOpenDetails={(ep) => setDetailsEpisode(ep)}
+              />
+            ) : (
+              <VideoPlayerUI
+                videos={youtubeVideos}
+                activeVideo={activeVideo}
+                isSyncing={isSyncingVideos}
+                syncError={videoSyncError}
+                mode={mediaMode}
+                isPortrait={isPortrait}
+                isReactiveEnabled={isReactiveEnabled}
+                onModeChange={handleModeChange}
+                onOpenMenu={() => setShowEntryLauncher(true)}
+                onSelectVideo={handleSelectVideo}
+                onRefreshVideos={() => void syncYouTubeChannel(true)}
+                onToggleReactive={handleToggleReactive}
+              />
+            )}
+          </div>
         </div>
       </PhoneScene>
 
@@ -438,6 +515,7 @@ export function App() {
           duration={duration}
           onTogglePlay={() => {
             if (dedicatedEpisode.id !== activeEpisode.id) {
+              setUseDirectAudioFallback(false);
               setActiveEpisode(dedicatedEpisode);
               setCurrentTime(0);
             }
@@ -480,6 +558,7 @@ export function App() {
           isActiveEpisode={detailsEpisode.id === activeEpisode.id}
           onTogglePlay={() => {
             if (detailsEpisode.id !== activeEpisode.id) {
+              setUseDirectAudioFallback(false);
               setActiveEpisode(detailsEpisode);
               setCurrentTime(0);
             }
