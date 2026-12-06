@@ -39,3 +39,17 @@ export interface YouTubeVideoItem {
   embedUrl: string;
   isShort: boolean;
 }
+
+export type TrackRequestStatus = 'new' | 'reviewed' | 'in_crate';
+
+export interface TrackRequestItem {
+  id: string;
+  trackName: string;
+  spotifyLink: string;
+  beatportLink: string;
+  soundCloudLink: string;
+  downloadLink: string;
+  senderName: string;
+  status: TrackRequestStatus;
+  createdAt: string;
+}

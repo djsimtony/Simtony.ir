@@ -15,6 +15,8 @@ import { SetmixDetailsModal } from './components/stage/SetmixDetailsModal';
 import { SetmixDedicatedPage } from './components/stage/SetmixDedicatedPage';
 import { TehranClockBadge } from './components/stage/TehranClockBadge';
 import { ShortcutGuideModal } from './components/stage/ShortcutGuideModal';
+import { TrackIdModal } from './components/stage/TrackIdModal';
+import { AdminPanelModal } from './components/stage/AdminPanelModal';
 import { LogoBootScreen } from './components/player/LogoBootScreen';
 import { MusicPlayerUI } from './components/player/MusicPlayerUI';
 import { VideoPlayerUI } from './components/player/VideoPlayerUI';
@@ -44,6 +46,8 @@ export function App() {
   const [showEntryLauncher, setShowEntryLauncher] = useState(!initialSetmix);
   const [isAboutOpen, setIsAboutOpen] = useState(false);
   const [isShortcutOpen, setIsShortcutOpen] = useState(false);
+  const [isTrackIdOpen, setIsTrackIdOpen] = useState(false);
+  const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [isArtworkOpen, setIsArtworkOpen] = useState(false);
   const [detailsEpisode, setDetailsEpisode] = useState<Episode | null>(null);
   const deferredPromptRef = useRef<BeforeInstallPromptEvent | null>(null);
@@ -82,10 +86,45 @@ export function App() {
     INITIAL_YOUTUBE_VIDEOS[0]
   );
   const [isVideoPlaying, setIsVideoPlaying] = useState(false);
-  const videoCurrentTimeRef = useRef<number>(0);
+  const videoClockAnchorRef = useRef<{
+    ytSeconds: number;
+    perfMs: number;
+    playing: boolean;
+  }>({ ytSeconds: 0, perfMs: 0, playing: false });
   const videoCommandRef = useRef<
     ((cmd: 'play' | 'pause' | 'seek', arg?: number) => void) | null
   >(null);
+
+  const reportVideoProgress = useCallback((seconds: number, playing?: boolean) => {
+    const prev = videoClockAnchorRef.current;
+    videoClockAnchorRef.current = {
+      ytSeconds: Math.max(0, seconds),
+      perfMs: performance.now(),
+      playing: playing !== undefined ? playing : prev.playing
+    };
+  }, []);
+
+  const getLiveVideoSeconds = useCallback(() => {
+    const anchor = videoClockAnchorRef.current;
+    if (!anchor.playing || anchor.perfMs <= 0) {
+      return anchor.ytSeconds;
+    }
+    const elapsed = Math.max(0, (performance.now() - anchor.perfMs) / 1000);
+    return anchor.ytSeconds + elapsed;
+  }, []);
+
+  const handleVideoPlayingChange = useCallback(
+    (playing: boolean) => {
+      const liveNow = getLiveVideoSeconds();
+      videoClockAnchorRef.current = {
+        ytSeconds: liveNow,
+        perfMs: playing ? performance.now() : 0,
+        playing
+      };
+      setIsVideoPlaying(playing);
+    },
+    [getLiveVideoSeconds]
+  );
   const [isSyncingVideos, setIsSyncingVideos] = useState(false);
   const [videoSyncError, setVideoSyncError] = useState<string | null>(null);
 
@@ -233,12 +272,12 @@ export function App() {
         setIsPlaying(false);
       }
       if (nextMode === 'music') {
-        setIsVideoPlaying(false);
+        handleVideoPlayingChange(false);
       }
       setMediaMode(nextMode);
       setShowEntryLauncher(false);
     },
-    [isPlaying, isReactiveEnabled, requestGyroPermission]
+    [handleVideoPlayingChange, isPlaying, isReactiveEnabled, requestGyroPermission]
   );
 
   const handleSelectVideo = useCallback(
@@ -247,7 +286,7 @@ export function App() {
         audioRef.current?.pause();
         setIsPlaying(false);
       }
-      videoCurrentTimeRef.current = 0;
+      videoClockAnchorRef.current = { ytSeconds: 0, perfMs: 0, playing: false };
       setIsVideoPlaying(false);
       setActiveVideo(video);
     },
@@ -257,12 +296,12 @@ export function App() {
   const handleToggleVideoPlay = useCallback(() => {
     if (isVideoPlaying) {
       videoCommandRef.current?.('pause');
-      setIsVideoPlaying(false);
+      handleVideoPlayingChange(false);
     } else {
       videoCommandRef.current?.('play');
-      setIsVideoPlaying(true);
+      handleVideoPlayingChange(true);
     }
-  }, [isVideoPlaying]);
+  }, [handleVideoPlayingChange, isVideoPlaying]);
 
   const handleTogglePlay = useCallback(async () => {
     if (isReactiveEnabled) {
@@ -284,7 +323,7 @@ export function App() {
     }
 
     try {
-      setIsVideoPlaying(false);
+      handleVideoPlayingChange(false);
       await ensureAudioGraph();
       await audio.play();
       setIsPlaying(true);
@@ -292,7 +331,7 @@ export function App() {
       setAudioMissingFallback(true);
       setIsPlaying(true);
     }
-  }, [audioMissingFallback, ensureAudioGraph, isPlaying, isReactiveEnabled, requestGyroPermission]);
+  }, [audioMissingFallback, ensureAudioGraph, handleVideoPlayingChange, isPlaying, isReactiveEnabled, requestGyroPermission]);
 
   const handleSelectEpisode = useCallback(
     (episode: Episode) => {
@@ -462,9 +501,10 @@ export function App() {
         activeEpisode={activeEpisode}
         activeVideo={activeVideo}
         metricsRef={metricsRef}
-        videoCurrentTimeRef={videoCurrentTimeRef}
+        getLiveVideoSeconds={getLiveVideoSeconds}
+        reportVideoProgress={reportVideoProgress}
         gyroRef={gyroRef}
-        onVideoPlayingChange={setIsVideoPlaying}
+        onVideoPlayingChange={handleVideoPlayingChange}
         onTogglePlay={() => void handleTogglePlay()}
         onToggleVideoPlay={handleToggleVideoPlay}
         onOpenTargetFromIsland={(targetMode) => {
@@ -482,6 +522,7 @@ export function App() {
             isPortrait={isPortrait}
             videoCount={youtubeVideos.length}
             onSelectMode={handleModeChange}
+            onOpenTrackId={() => setIsTrackIdOpen(true)}
           />
           <div
             aria-hidden={showEntryLauncher}
@@ -518,6 +559,9 @@ export function App() {
                 onToggleReactive={handleToggleReactive}
                 onOpenArtwork={() => setIsArtworkOpen(true)}
                 onOpenDetails={(ep) => setDetailsEpisode(ep)}
+                onOpenAdminPanel={
+                  isPortrait ? undefined : () => setIsAdminOpen(true)
+                }
               />
             ) : (
               <VideoPlayerUI
@@ -530,9 +574,10 @@ export function App() {
                 isOnMenu={showEntryLauncher}
                 isVideoPlaying={isVideoPlaying}
                 isReactiveEnabled={isReactiveEnabled}
-                videoCurrentTimeRef={videoCurrentTimeRef}
+                getLiveVideoSeconds={getLiveVideoSeconds}
+                reportVideoProgress={reportVideoProgress}
                 videoCommandRef={videoCommandRef}
-                onVideoPlayingChange={setIsVideoPlaying}
+                onVideoPlayingChange={handleVideoPlayingChange}
                 onModeChange={handleModeChange}
                 onOpenMenu={() => setShowEntryLauncher(true)}
                 onSelectVideo={handleSelectVideo}
@@ -618,6 +663,20 @@ export function App() {
         onPromptInstall={() => void handlePromptInstall()}
         onClose={() => setIsShortcutOpen(false)}
       />
+
+      {/* Visitor Track ID Submission Modal */}
+      <TrackIdModal
+        open={isTrackIdOpen}
+        onClose={() => setIsTrackIdOpen(false)}
+      />
+
+      {/* Desktop-Only Secret Admin Panel Modal */}
+      {!isPortrait && (
+        <AdminPanelModal
+          open={isAdminOpen}
+          onClose={() => setIsAdminOpen(false)}
+        />
+      )}
     </main>
   );
 }

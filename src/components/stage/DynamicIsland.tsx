@@ -17,7 +17,8 @@ interface DynamicIslandProps {
   activeEpisode: Episode;
   activeVideo: YouTubeVideoItem;
   metricsRef: React.MutableRefObject<AudioMetrics>;
-  videoCurrentTimeRef: React.MutableRefObject<number>;
+  getLiveVideoSeconds: () => number;
+  reportVideoProgress: (seconds: number, playing?: boolean) => void;
   onVideoPlayingChange: (playing: boolean) => void;
   onTogglePlay: () => void;
   onOpenTarget: () => void;
@@ -38,37 +39,58 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
   activeEpisode,
   activeVideo,
   metricsRef,
-  videoCurrentTimeRef,
+  getLiveVideoSeconds,
+  reportVideoProgress,
   onVideoPlayingChange,
   onTogglePlay,
   onOpenTarget
 }) => {
   const barRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const islandIframeRef = useRef<HTMLIFrameElement | null>(null);
-  const [desktopStartSnapshot, setDesktopStartSnapshot] = useState(0);
+  const prevShowDesktopVideoRef = useRef(false);
+  const capturedStartSecRef = useRef(0);
+  const seekAppliedRef = useRef(false);
 
   const showDesktopVideoCard = expanded && dockMode === 'video' && !isPortrait;
 
-  // Capture playback timestamp once when Desktop Video Dynamic Island mounts so iframe doesn't reload
-  useEffect(() => {
-    if (showDesktopVideoCard) {
-      setDesktopStartSnapshot(Math.floor(videoCurrentTimeRef.current));
-    }
-  }, [showDesktopVideoCard, activeVideo.id, videoCurrentTimeRef]);
+  // Capture live timestamp synchronously on the exact transition frame so iframe never mounts at start=0
+  if (showDesktopVideoCard && !prevShowDesktopVideoRef.current) {
+    capturedStartSecRef.current = Math.max(0, Math.floor(getLiveVideoSeconds()));
+    seekAppliedRef.current = false;
+  }
+  prevShowDesktopVideoRef.current = showDesktopVideoCard;
+  const desktopStartSec = capturedStartSecRef.current;
 
   const desktopVideoEmbedSrc = useMemo(() => {
     if (!showDesktopVideoCard) return '';
     return buildYouTubeEmbedUrl(activeVideo.embedUrl, {
       autoplay: isPlaying,
-      startSeconds: desktopStartSnapshot
+      startSeconds: desktopStartSec
     });
-    // Intentionally omit `isPlaying` so toggling pause inside the island uses postMessage instead of reloading iframe
+    // Intentionally omit `isPlaying` so pause/play inside Dynamic Island never reloads iframe
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showDesktopVideoCard, activeVideo.embedUrl, desktopStartSnapshot]);
+  }, [showDesktopVideoCard, activeVideo.embedUrl, desktopStartSec]);
 
   // Listen strictly to messages from the Desktop Dynamic Island mini-video iframe
   useEffect(() => {
     if (!showDesktopVideoCard) return;
+
+    const applySeekAndSync = () => {
+      subscribeYouTubeIframe(islandIframeRef.current, 'island-video-player');
+      if (!seekAppliedRef.current && capturedStartSecRef.current > 1) {
+        seekAppliedRef.current = true;
+        sendYouTubeCommand(islandIframeRef.current, 'seekTo', [
+          capturedStartSecRef.current,
+          true
+        ]);
+        if (isPlaying) {
+          sendYouTubeCommand(islandIframeRef.current, 'playVideo');
+        }
+      }
+    };
+
+    const t1 = window.setTimeout(applySeekAndSync, 600);
+    const t2 = window.setTimeout(applySeekAndSync, 1300);
 
     const onMessage = (e: MessageEvent) => {
       const iframeWin = islandIframeRef.current?.contentWindow;
@@ -77,12 +99,16 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
       if (!parsed) return;
 
       if (parsed.type === 'ready') {
-        subscribeYouTubeIframe(islandIframeRef.current, 'island-video-player');
+        applySeekAndSync();
         return;
       }
 
       if (typeof parsed.currentTime === 'number') {
-        videoCurrentTimeRef.current = parsed.currentTime;
+        const playingState =
+          parsed.type === 'state' && typeof parsed.playerState === 'number'
+            ? parsed.playerState === 1
+            : undefined;
+        reportVideoProgress(parsed.currentTime, playingState);
       }
 
       if (parsed.type === 'state' && typeof parsed.playerState === 'number') {
@@ -91,8 +117,12 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
     };
 
     window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, [showDesktopVideoCard, onVideoPlayingChange, videoCurrentTimeRef]);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.removeEventListener('message', onMessage);
+    };
+  }, [showDesktopVideoCard, isPlaying, onVideoPlayingChange, reportVideoProgress]);
 
   // Animate 4 non-green micro equalizer bars for compact Music or Mobile Video pill
   useEffect(() => {
@@ -204,7 +234,7 @@ export const DynamicIsland: React.FC<DynamicIslandProps> = ({
           >
             <iframe
               ref={islandIframeRef}
-              key={`${activeVideo.id}-${desktopStartSnapshot}`}
+              key={`${activeVideo.id}-${desktopStartSec}`}
               src={desktopVideoEmbedSrc}
               title={activeVideo.title}
               onLoad={() => {

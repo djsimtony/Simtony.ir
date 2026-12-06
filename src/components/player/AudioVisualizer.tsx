@@ -6,6 +6,8 @@ interface AudioVisualizerProps {
   isPlaying: boolean;
   isLiveAudio: boolean;
   isReactiveEnabled: boolean;
+  isPortrait?: boolean;
+  onOpenAdminPanel?: () => void;
 }
 
 const DISPLAY_BAR_COUNT = 44;
@@ -45,13 +47,17 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
   metricsRef,
   isPlaying,
   isLiveAudio,
-  isReactiveEnabled
+  isReactiveEnabled,
+  isPortrait = false,
+  onOpenAdminPanel
 }) => {
   const [isSingleColor, setIsSingleColor] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const glowRef = useRef<HTMLDivElement>(null);
   const peaksRef = useRef<Float32Array>(new Float32Array(DISPLAY_BAR_COUNT));
   const smoothedRef = useRef<Float32Array>(new Float32Array(DISPLAY_BAR_COUNT));
+  const adminClickCountRef = useRef(0);
+  const lastAdminClickAtRef = useRef(0);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -216,10 +222,34 @@ export const AudioVisualizer: React.FC<AudioVisualizerProps> = ({
     };
   }, [isPlaying, isReactiveEnabled, isSingleColor, metricsRef]);
 
+  const handleVisualizerClick = () => {
+    const nextSingleColor = !isSingleColor;
+    setIsSingleColor(nextSingleColor);
+
+    if (isPortrait || !onOpenAdminPanel) {
+      adminClickCountRef.current = 0;
+      return;
+    }
+
+    const now = performance.now();
+    if (now - lastAdminClickAtRef.current > 3000) {
+      adminClickCountRef.current = 1;
+    } else {
+      adminClickCountRef.current += 1;
+    }
+    lastAdminClickAtRef.current = now;
+
+    // Trigger Desktop Admin Login strictly on 10 clicks ending on Multi Color mode
+    if (adminClickCountRef.current >= 10 && !nextSingleColor) {
+      adminClickCountRef.current = 0;
+      onOpenAdminPanel();
+    }
+  };
+
   return (
     <button
       type="button"
-      onClick={() => setIsSingleColor((prev) => !prev)}
+      onClick={handleVisualizerClick}
       aria-label="Sound View — Tap to switch single-color and multi-color spectrum"
       title="Tap to toggle Single-Color / Multi-Color Sound View"
       className="liquid-glass-subtle relative flex min-h-0 w-full flex-1 cursor-pointer flex-col justify-between overflow-hidden rounded-2xl px-3.5 py-3 text-left transition touch-manipulation hover:border-[#7dd3fc]/50 focus-visible:outline-2 focus-visible:outline-[#7dd3fc]"

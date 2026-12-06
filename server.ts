@@ -1,16 +1,191 @@
 import express from 'express';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { EPISODES, MIX_META, getEpisodeBySlug } from './src/data/episodes.ts';
-import type { Episode } from './src/types/mix.ts';
+import type { Episode, TrackRequestItem, TrackRequestStatus } from './src/types/mix.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = 3000;
 const CHANNEL_HANDLE = '@DJSIMTONY';
 const CHANNEL_ID = 'UCOkUi8FJuH-hdg_Ti9EUr3A';
 const CACHE_TTL_MS = 60_000;
+
+const DATA_DIR = path.resolve(__dirname, 'data');
+const TRACK_REQUESTS_FILE = path.join(DATA_DIR, 'track-requests.json');
+const MAX_TRACK_REQUESTS = 500;
+const TOKEN_TTL_MS = 4 * 60 * 60 * 1000;
+
+const SESSION_SECRET = process.env.SESSION_SECRET
+  ? Buffer.from(process.env.SESSION_SECRET, 'utf8')
+  : crypto.randomBytes(32);
+
+// Salted scrypt digests for default preview admin credentials (overridable via process.env)
+const DEFAULT_ADMIN_DIGESTS = {
+  username: {
+    salt: 'b1d88b9b962718a225a0713b908c69c3',
+    hash: '73d188ec106a02d1c6a6c63d7d37aa54900f4419ed264d9ada6bce6dbed32a75'
+  },
+  password1: {
+    salt: '52c363633517bc27568f740b8e47a891',
+    hash: 'ca532dd504751a4434a5bc7b39c60a767ea55bf78b53326ed1db4c7350271f53'
+  },
+  password2: {
+    salt: '53b49a7a3efe56e264c2cf3fbdcd35ed',
+    hash: '6bcd3a15d54498634ec298582ab5ef9d6b7b6790ed023f4464ffb73c930f3c89'
+  }
+} as const;
+
+const loginAttemptsByIp = new Map<string, number[]>();
+
+function isLoginRateLimited(ip: string): boolean {
+  const now = Date.now();
+  const windowMs = 10 * 60 * 1000;
+  const recent = (loginAttemptsByIp.get(ip) ?? []).filter((ts) => now - ts < windowMs);
+  if (recent.length >= 12) {
+    loginAttemptsByIp.set(ip, recent);
+    return true;
+  }
+  recent.push(now);
+  loginAttemptsByIp.set(ip, recent);
+  return false;
+}
+
+function safeEqualText(a: string, b: string): boolean {
+  const bufA = crypto.createHash('sha256').update(a, 'utf8').digest();
+  const bufB = crypto.createHash('sha256').update(b, 'utf8').digest();
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+function verifySecretField(
+  candidate: string,
+  envValue: string | undefined,
+  digest: { salt: string; hash: string }
+): boolean {
+  if (typeof envValue === 'string' && envValue.length > 0) {
+    return safeEqualText(candidate, envValue);
+  }
+  const derived = crypto.scryptSync(candidate, digest.salt, 32);
+  const expected = Buffer.from(digest.hash, 'hex');
+  return derived.length === expected.length && crypto.timingSafeEqual(derived, expected);
+}
+
+function createAdminToken(username: string): { token: string; expiresAt: number } {
+  const expiresAt = Date.now() + TOKEN_TTL_MS;
+  const payload = Buffer.from(
+    JSON.stringify({ sub: username, role: 'admin', exp: expiresAt }),
+    'utf8'
+  ).toString('base64url');
+  const sig = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(payload)
+    .digest('base64url');
+  return { token: `${payload}.${sig}`, expiresAt };
+}
+
+function verifyAdminToken(token: string): boolean {
+  const parts = token.split('.');
+  if (parts.length !== 2) return false;
+  const [payloadB64, sigB64] = parts;
+  if (!payloadB64 || !sigB64) return false;
+
+  const expectedSig = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(payloadB64)
+    .digest('base64url');
+
+  const sigBuf = Buffer.from(sigB64, 'utf8');
+  const expectedBuf = Buffer.from(expectedSig, 'utf8');
+  if (sigBuf.length !== expectedBuf.length || !crypto.timingSafeEqual(sigBuf, expectedBuf)) {
+    return false;
+  }
+
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(payloadB64, 'base64url').toString('utf8')
+    ) as { role?: string; exp?: number };
+    return (
+      parsed.role === 'admin' &&
+      typeof parsed.exp === 'number' &&
+      Date.now() < parsed.exp
+    );
+  } catch {
+    return false;
+  }
+}
+
+function requireAdminAuth(
+  req: express.Request,
+  res: express.Response,
+  next: express.NextFunction
+): void {
+  const authHeader = req.headers.authorization;
+  if (typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Authentication required.' });
+    return;
+  }
+  const token = authHeader.slice(7).trim();
+  if (!verifyAdminToken(token)) {
+    res.status(401).json({ error: 'Session expired or invalid.' });
+    return;
+  }
+  next();
+}
+
+function sanitizeText(raw: unknown, maxLen: number): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, maxLen);
+}
+
+function sanitizeHttpUrl(
+  raw: unknown
+): { ok: true; value: string } | { ok: false; error: string } {
+  if (raw === undefined || raw === null) return { ok: true, value: '' };
+  if (typeof raw !== 'string') {
+    return { ok: false, error: 'URL fields must be strings.' };
+  }
+  const trimmed = raw.trim();
+  if (!trimmed) return { ok: true, value: '' };
+  if (trimmed.length > 500) {
+    return { ok: false, error: 'URL exceeds maximum allowed length.' };
+  }
+  const candidate = /^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(trimmed)
+    ? trimmed
+    : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return { ok: false, error: 'Only http:// or https:// links are allowed.' };
+    }
+    return { ok: true, value: parsed.toString() };
+  } catch {
+    return { ok: false, error: 'Please enter a valid web URL.' };
+  }
+}
+
+function readTrackRequests(): TrackRequestItem[] {
+  try {
+    if (!fs.existsSync(TRACK_REQUESTS_FILE)) return [];
+    const raw = fs.readFileSync(TRACK_REQUESTS_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as TrackRequestItem[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeTrackRequests(items: TrackRequestItem[]): void {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const tmpFile = path.join(DATA_DIR, `track-requests.${process.pid}.tmp`);
+  fs.writeFileSync(tmpFile, JSON.stringify(items.slice(0, MAX_TRACK_REQUESTS), null, 2), 'utf8');
+  fs.renameSync(tmpFile, TRACK_REQUESTS_FILE);
+}
 
 interface YouTubeItem {
   id: string;
@@ -601,6 +776,171 @@ async function fetchDailySocialPreview(force = false): Promise<SocialPreviewPayl
 
 async function startServer() {
   const app = express();
+  app.use(express.json({ limit: '16kb' }));
+
+  // Public visitor Track ID submission endpoint
+  app.post('/api/track-requests', (req, res) => {
+    const body = req.body as Record<string, unknown> | null;
+    if (!body || typeof body !== 'object') {
+      res.status(400).json({ error: 'Invalid submission payload.' });
+      return;
+    }
+
+    const trackName = sanitizeText(body.trackName, 140);
+    const senderName = sanitizeText(body.senderName, 100);
+    if (!trackName || trackName.length < 2) {
+      res.status(400).json({ error: 'Track Name is required.' });
+      return;
+    }
+    if (!senderName || senderName.length < 2) {
+      res.status(400).json({ error: 'Name and Last Name are required.' });
+      return;
+    }
+
+    const spotifyRes = sanitizeHttpUrl(body.spotifyLink);
+    if (!spotifyRes.ok) {
+      res.status(400).json({ error: spotifyRes.error });
+      return;
+    }
+    const beatportRes = sanitizeHttpUrl(body.beatportLink);
+    if (!beatportRes.ok) {
+      res.status(400).json({ error: beatportRes.error });
+      return;
+    }
+    const soundCloudRes = sanitizeHttpUrl(body.soundCloudLink);
+    if (!soundCloudRes.ok) {
+      res.status(400).json({ error: soundCloudRes.error });
+      return;
+    }
+    const downloadRes = sanitizeHttpUrl(body.downloadLink);
+    if (!downloadRes.ok) {
+      res.status(400).json({ error: downloadRes.error });
+      return;
+    }
+
+    const spotifyLink = spotifyRes.value;
+    const beatportLink = beatportRes.value;
+    const soundCloudLink = soundCloudRes.value;
+    const downloadLink = downloadRes.value;
+
+    if (!spotifyLink && !beatportLink && !soundCloudLink && !downloadLink) {
+      res.status(400).json({
+        error: 'Please provide at least one Spotify, Beatport, SoundCloud, or Download link.'
+      });
+      return;
+    }
+
+    const entry: TrackRequestItem = {
+      id: crypto.randomUUID(),
+      trackName,
+      spotifyLink,
+      beatportLink,
+      soundCloudLink,
+      downloadLink,
+      senderName,
+      status: 'new',
+      createdAt: new Date().toISOString()
+    };
+
+    try {
+      const existing = readTrackRequests();
+      writeTrackRequests([entry, ...existing]);
+      res.status(201).json({ ok: true, id: entry.id });
+    } catch {
+      res.status(500).json({ error: 'Could not save your Track ID submission.' });
+    }
+  });
+
+  // Admin 3-factor login endpoint (Username + Password 1 + Password 2 verified server-side)
+  app.post('/api/admin/login', (req, res) => {
+    const clientIp =
+      (typeof req.headers['x-forwarded-for'] === 'string'
+        ? req.headers['x-forwarded-for'].split(',')[0]?.trim()
+        : undefined) ||
+      req.ip ||
+      'unknown';
+
+    if (isLoginRateLimited(clientIp)) {
+      res.status(429).json({ error: 'Too many login attempts. Please wait a few minutes.' });
+      return;
+    }
+
+    const body = req.body as Record<string, unknown> | null;
+    if (!body || typeof body !== 'object') {
+      res.status(400).json({ error: 'Invalid login payload.' });
+      return;
+    }
+
+    const username = typeof body.username === 'string' ? body.username.trim() : '';
+    const password1 = typeof body.password1 === 'string' ? body.password1 : '';
+    const password2 = typeof body.password2 === 'string' ? body.password2 : '';
+
+    const okUser = verifySecretField(
+      username,
+      process.env.ADMIN_USERNAME,
+      DEFAULT_ADMIN_DIGESTS.username
+    );
+    const okPass1 = verifySecretField(
+      password1,
+      process.env.ADMIN_PASSWORD_1,
+      DEFAULT_ADMIN_DIGESTS.password1
+    );
+    const okPass2 = verifySecretField(
+      password2,
+      process.env.ADMIN_PASSWORD_2,
+      DEFAULT_ADMIN_DIGESTS.password2
+    );
+
+    if (!okUser || !okPass1 || !okPass2) {
+      res.status(401).json({ error: 'Invalid username or passwords.' });
+      return;
+    }
+
+    const { token, expiresAt } = createAdminToken(username);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ token, expiresAt });
+  });
+
+  app.get('/api/admin/track-requests', requireAdminAuth, (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ items: readTrackRequests() });
+  });
+
+  app.patch('/api/admin/track-requests/:id', requireAdminAuth, (req, res) => {
+    const targetId = req.params.id;
+    const status = (req.body as { status?: unknown } | null)?.status;
+    const allowedStatuses: readonly TrackRequestStatus[] = ['new', 'reviewed', 'in_crate'];
+    if (
+      typeof status !== 'string' ||
+      !allowedStatuses.includes(status as TrackRequestStatus)
+    ) {
+      res.status(400).json({ error: 'Invalid status value.' });
+      return;
+    }
+
+    const items = readTrackRequests();
+    const idx = items.findIndex((item) => item.id === targetId);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Track request not found.' });
+      return;
+    }
+
+    items[idx] = { ...items[idx], status: status as TrackRequestStatus };
+    writeTrackRequests(items);
+    res.json({ item: items[idx] });
+  });
+
+  app.delete('/api/admin/track-requests/:id', requireAdminAuth, (req, res) => {
+    const targetId = req.params.id;
+    const items = readTrackRequests();
+    const filtered = items.filter((item) => item.id !== targetId);
+    if (filtered.length === items.length) {
+      res.status(404).json({ error: 'Track request not found.' });
+      return;
+    }
+    writeTrackRequests(filtered);
+    res.json({ ok: true });
+  });
 
   app.get('/api/youtube', async (req, res) => {
     try {

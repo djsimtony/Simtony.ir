@@ -44,6 +44,7 @@ interface MusicPlayerUIProps {
   onToggleReactive: () => void;
   onOpenArtwork: () => void;
   onOpenDetails: (ep: Episode) => void;
+  onOpenAdminPanel?: () => void;
 }
 
 function formatTime(sec: number): string {
@@ -78,7 +79,8 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
   onOpenMenu,
   onToggleReactive,
   onOpenArtwork,
-  onOpenDetails
+  onOpenDetails,
+  onOpenAdminPanel
 }) => {
   const [coverError, setCoverError] = useState(false);
   const [tracklistEpisode, setTracklistEpisode] = useState<Episode | null>(null);
@@ -347,6 +349,8 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
               isPlaying={isPlaying}
               isLiveAudio={isLiveAudio}
               isReactiveEnabled={isReactiveEnabled}
+              isPortrait={isPortrait}
+              onOpenAdminPanel={onOpenAdminPanel}
             />
           </div>
           <div
@@ -390,6 +394,8 @@ export const MusicPlayerUI: React.FC<MusicPlayerUIProps> = ({
               isPlaying={isPlaying}
               isLiveAudio={isLiveAudio}
               isReactiveEnabled={isReactiveEnabled}
+              isPortrait={isPortrait}
+              onOpenAdminPanel={onOpenAdminPanel}
             />
           </div>
 

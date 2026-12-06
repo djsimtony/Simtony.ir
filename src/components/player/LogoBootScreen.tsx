@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Disc3, Film, Lock, Mail, Music2, Play, Sparkles, X } from 'lucide-react';
+import { Disc3, Film, Lock, Mail, Music2, Play, Send, Sparkles, X } from 'lucide-react';
 import { MIX_META } from '../../data/episodes';
 import type { MediaMode } from '../../types/mix';
 
@@ -8,13 +8,15 @@ interface LogoBootScreenProps {
   isPortrait?: boolean;
   videoCount?: number;
   onSelectMode: (mode: MediaMode) => void;
+  onOpenTrackId: () => void;
 }
 
 export const LogoBootScreen: React.FC<LogoBootScreenProps> = ({
   visible,
   isPortrait = false,
   videoCount = 0,
-  onSelectMode
+  onSelectMode,
+  onOpenTrackId
 }) => {
   const [logoError, setLogoError] = useState(false);
   const [contactTaps, setContactTaps] = useState(0);
@@ -121,16 +123,18 @@ export const LogoBootScreen: React.FC<LogoBootScreenProps> = ({
         </h1>
       </div>
 
-      {/* Center: Large iPhone-Style Squircle App Icons (Music, Video & Disabled CONTACT) */}
+      {/* Center: Large iPhone-Style Squircle App Icons (Music, Video, Track ID & Disabled CONTACT) */}
       <div className="relative z-10 flex flex-col items-center">
         <p className="mb-3 text-xs font-semibold tracking-[0.22em] text-white uppercase">
-          Choose Music or Video
+          Choose Experience
         </p>
 
         <div
-          className={`flex flex-wrap items-start justify-center ${
-            isPortrait ? 'max-w-[330px] gap-x-6 gap-y-5' : 'gap-10'
-          }`}
+          className={
+            isPortrait
+              ? 'grid max-w-[290px] grid-cols-2 gap-x-7 gap-y-4'
+              : 'flex items-start justify-center gap-6'
+          }
         >
           {/* Music App Icon */}
           <button
@@ -141,8 +145,10 @@ export const LogoBootScreen: React.FC<LogoBootScreenProps> = ({
             className="group flex cursor-pointer flex-col items-center touch-manipulation focus-visible:outline-none"
           >
             <div
-              className={`ios-app-icon flex items-center justify-center rounded-[26px] ${
-                isPortrait ? 'h-28 w-28' : 'h-24 w-24'
+              className={`ios-app-icon flex items-center justify-center ${
+                isPortrait
+                  ? 'h-24 w-24 rounded-[24px]'
+                  : 'h-[82px] w-[82px] rounded-[22px]'
               }`}
               style={{
                 background:
@@ -152,12 +158,12 @@ export const LogoBootScreen: React.FC<LogoBootScreenProps> = ({
               <div className="relative flex items-center justify-center">
                 <Music2
                   className={`text-white drop-shadow-[0_6px_14px_rgba(0,0,0,0.35)] transition-transform duration-200 group-hover:scale-110 ${
-                    isPortrait ? 'h-14 w-14' : 'h-12 w-12'
+                    isPortrait ? 'h-12 w-12' : 'h-10 w-10'
                   }`}
                 />
               </div>
             </div>
-            <span className="mt-2 font-[family-name:var(--font-display)] text-sm font-bold tracking-wide text-white">
+            <span className="mt-1.5 font-[family-name:var(--font-display)] text-sm font-bold tracking-wide text-white">
               Music
             </span>
             <span className="mt-0.5 text-[10px] font-medium text-white">
@@ -174,8 +180,10 @@ export const LogoBootScreen: React.FC<LogoBootScreenProps> = ({
             className="group flex cursor-pointer flex-col items-center touch-manipulation focus-visible:outline-none"
           >
             <div
-              className={`ios-app-icon flex items-center justify-center rounded-[26px] ${
-                isPortrait ? 'h-28 w-28' : 'h-24 w-24'
+              className={`ios-app-icon flex items-center justify-center ${
+                isPortrait
+                  ? 'h-24 w-24 rounded-[24px]'
+                  : 'h-[82px] w-[82px] rounded-[22px]'
               }`}
               style={{
                 background:
@@ -184,24 +192,57 @@ export const LogoBootScreen: React.FC<LogoBootScreenProps> = ({
             >
               <div className="relative flex flex-col items-center justify-center">
                 <div
-                  className={`flex items-center justify-center rounded-[18px] border-2 border-white/85 bg-white/15 shadow-[0_6px_14px_rgba(0,0,0,0.28)] transition-transform duration-200 group-hover:scale-110 ${
-                    isPortrait ? 'h-14 w-14' : 'h-12 w-12'
+                  className={`flex items-center justify-center rounded-[16px] border-2 border-white/85 bg-white/15 shadow-[0_6px_14px_rgba(0,0,0,0.28)] transition-transform duration-200 group-hover:scale-110 ${
+                    isPortrait ? 'h-12 w-12' : 'h-10 w-10'
                   }`}
                 >
                   <Play
                     className={`translate-x-0.5 fill-white text-white ${
-                      isPortrait ? 'h-8 w-8' : 'h-7 w-7'
+                      isPortrait ? 'h-7 w-7' : 'h-6 w-6'
                     }`}
                   />
                 </div>
                 <Film className="mt-1 hidden h-4 w-4 text-white" />
               </div>
             </div>
-            <span className="mt-2 font-[family-name:var(--font-display)] text-sm font-bold tracking-wide text-white">
+            <span className="mt-1.5 font-[family-name:var(--font-display)] text-sm font-bold tracking-wide text-white">
               Video
             </span>
             <span className="mt-0.5 text-[10px] font-medium text-white">
               {videoCount > 0 ? `${videoCount} Videos` : '@DJSIMTONY'}
+            </span>
+          </button>
+
+          {/* Track ID Submission App Icon */}
+          <button
+            type="button"
+            tabIndex={visible ? 0 : -1}
+            onClick={onOpenTrackId}
+            aria-label="Send a Track ID"
+            className="group flex cursor-pointer flex-col items-center touch-manipulation focus-visible:outline-none"
+          >
+            <div
+              className={`ios-app-icon flex items-center justify-center ${
+                isPortrait
+                  ? 'h-24 w-24 rounded-[24px]'
+                  : 'h-[82px] w-[82px] rounded-[22px]'
+              }`}
+              style={{
+                background:
+                  'linear-gradient(145deg, #f43f5e 0%, #f59e0b 54%, #ec4899 100%)'
+              }}
+            >
+              <Send
+                className={`-translate-x-0.5 translate-y-0.5 text-white drop-shadow-[0_6px_14px_rgba(0,0,0,0.35)] transition-transform duration-200 group-hover:scale-110 ${
+                  isPortrait ? 'h-11 w-11' : 'h-9 w-9'
+                }`}
+              />
+            </div>
+            <span className="mt-1.5 font-[family-name:var(--font-display)] text-sm font-bold tracking-wide text-white">
+              Track ID
+            </span>
+            <span className="mt-0.5 text-[10px] font-medium text-white">
+              Send Track
             </span>
           </button>
 
@@ -215,20 +256,22 @@ export const LogoBootScreen: React.FC<LogoBootScreenProps> = ({
             className="flex cursor-default select-none flex-col items-center opacity-55 touch-manipulation focus-visible:outline-none"
           >
             <div
-              className={`relative flex items-center justify-center overflow-hidden rounded-[26px] border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_10px_24px_rgba(0,0,0,0.45)] ${
-                isPortrait ? 'h-28 w-28' : 'h-24 w-24'
+              className={`relative flex items-center justify-center overflow-hidden border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_10px_24px_rgba(0,0,0,0.45)] ${
+                isPortrait
+                  ? 'h-24 w-24 rounded-[24px]'
+                  : 'h-[82px] w-[82px] rounded-[22px]'
               }`}
               style={{
                 background:
                   'linear-gradient(145deg, rgba(64, 24, 52, 0.72) 0%, rgba(28, 18, 44, 0.85) 100%)'
               }}
             >
-              <Mail className={isPortrait ? 'h-12 w-12 text-white/60' : 'h-10 w-10 text-white/60'} />
-              <span className="absolute right-2.5 top-2.5 flex h-6 w-6 items-center justify-center rounded-lg border border-white/15 bg-black/55">
-                <Lock className="h-3.5 w-3.5 text-[#f472b6]" />
+              <Mail className={isPortrait ? 'h-11 w-11 text-white/60' : 'h-9 w-9 text-white/60'} />
+              <span className="absolute right-2 top-2 flex h-5 w-5 items-center justify-center rounded-lg border border-white/15 bg-black/55">
+                <Lock className="h-3 w-3 text-[#f472b6]" />
               </span>
             </div>
-            <span className="mt-2 font-[family-name:var(--font-display)] text-sm font-bold tracking-wide text-white/75">
+            <span className="mt-1.5 font-[family-name:var(--font-display)] text-sm font-bold tracking-wide text-white/75">
               CONTACT
             </span>
             <span className="mt-0.5 text-[10px] font-medium text-white/55">

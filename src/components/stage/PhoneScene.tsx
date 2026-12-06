@@ -20,7 +20,8 @@ interface PhoneSceneProps {
   activeEpisode: Episode;
   activeVideo: YouTubeVideoItem;
   metricsRef: React.MutableRefObject<AudioMetrics>;
-  videoCurrentTimeRef: React.MutableRefObject<number>;
+  getLiveVideoSeconds: () => number;
+  reportVideoProgress: (seconds: number, playing?: boolean) => void;
   gyroRef: React.MutableRefObject<GyroState>;
   onVideoPlayingChange: (playing: boolean) => void;
   onTogglePlay: () => void;
@@ -107,7 +108,8 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
   activeEpisode,
   activeVideo,
   metricsRef,
-  videoCurrentTimeRef,
+  getLiveVideoSeconds,
+  reportVideoProgress,
   gyroRef,
   onVideoPlayingChange,
   onTogglePlay,
@@ -184,7 +186,8 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
             activeEpisode={activeEpisode}
             activeVideo={activeVideo}
             metricsRef={metricsRef}
-            videoCurrentTimeRef={videoCurrentTimeRef}
+            getLiveVideoSeconds={getLiveVideoSeconds}
+            reportVideoProgress={reportVideoProgress}
             onVideoPlayingChange={onVideoPlayingChange}
             onTogglePlay={islandTogglePlay}
             onOpenTarget={islandOpenTarget}
@@ -264,7 +267,8 @@ export const PhoneScene: React.FC<PhoneSceneProps> = ({
             activeEpisode={activeEpisode}
             activeVideo={activeVideo}
             metricsRef={metricsRef}
-            videoCurrentTimeRef={videoCurrentTimeRef}
+            getLiveVideoSeconds={getLiveVideoSeconds}
+            reportVideoProgress={reportVideoProgress}
             onVideoPlayingChange={onVideoPlayingChange}
             onTogglePlay={islandTogglePlay}
             onOpenTarget={islandOpenTarget}
